@@ -20,6 +20,11 @@ model frame_designs {
   updatedAt        DateTime           @updatedAt
   createdBy        BigInt?            @map("userId") // Renamed field
   isPublic         Boolean?           @default(false) // New field
+  /// Enlace secreto: quien tenga /diseños/<id>?k=<shareToken> lo ve aunque sea privado. null = sin enlace.
+  shareToken       String?            @unique @db.String(64)
+  /// Origen de la imagen cuando viene de otra web (p. ej. la página de Pixabay) y su autor, para la atribución.
+  sourceUrl        String?            @db.String(2048)
+  sourceCredit     String?            @db.String(255)
   frame_types      frame_types?       @relation(fields: [typeId], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_frame_designs_type")
   user             user?              @relation(fields: [createdBy], references: [id], map: "fk_frame_designs_user")
   frames_finalized frames_finalized[] // Updated relation to renamed model
@@ -35,19 +40,22 @@ model frame_types {
 }
 
 model frames_finalized {
-  id            BigInt        @id @default(autoincrement())
-  url           String        @db.String(255)
+  id            BigInt         @id @default(autoincrement())
+  url           String         @db.String(255)
   designId      BigInt
-  createdAt     DateTime      @default(now())
-  name          String?       @db.String(255)
-  trackId       String?       @db.String(255)
-  updatedAt     DateTime      @updatedAt
-  createdBy     BigInt?       @map("userId") // Renamed field
-  createdFor    BigInt?       @map("forUserId") // New field for referencing another user
-  isPublic      Boolean?      @default(false) // New field
-  frame_designs frame_designs @relation(fields: [designId], references: [id], onUpdate: Restrict, map: "fk_frames_finalized_design") // Updated relation field and mapping with unique name
-  userCreator   user?         @relation("CreatedByUser", fields: [createdBy], references: [id], map: "fk_frames_finalized_user") // Renamed map attribute and added relation name
-  userFor       user?         @relation("CreatedForUser", fields: [createdFor], references: [id], map: "fk_frames_finalized_for_user") // New relation to user model
+  createdAt     DateTime       @default(now())
+  name          String?        @db.String(255)
+  trackId       String?        @db.String(255)
+  updatedAt     DateTime       @updatedAt
+  createdBy     BigInt?        @map("userId") // Renamed field
+  createdFor    BigInt?        @map("forUserId") // New field for referencing another user
+  isPublic      Boolean?       @default(false) // New field
+  /// Enlace secreto: quien tenga /finalizado/<id>?k=<shareToken> la ve aunque sea privada. null = sin enlace.
+  shareToken    String?        @unique @db.String(64)
+  shares        frame_shares[]
+  frame_designs frame_designs  @relation(fields: [designId], references: [id], onUpdate: Restrict, map: "fk_frames_finalized_design") // Updated relation field and mapping with unique name
+  userCreator   user?          @relation("CreatedByUser", fields: [createdBy], references: [id], map: "fk_frames_finalized_user") // Renamed map attribute and added relation name
+  userFor       user?          @relation("CreatedForUser", fields: [createdFor], references: [id], map: "fk_frames_finalized_for_user") // New relation to user model
 
   @@index([designId], map: "idx_frames_finalized_design")
   @@index([createdBy], map: "idx_frames_finalized_user")
@@ -68,4 +76,18 @@ model user {
   frame_designs    frame_designs[]
   frames_finalized frames_finalized[] @relation("CreatedByUser") // Updated relation to renamed model
   frames_for_me    frames_finalized[] @relation("CreatedForUser") // Updated relation to renamed model
+  shared_with_me   frame_shares[]
+}
+
+/// Cartas compartidas con otros usuarios de la app (además del destinatario): las ven en "Compartidas conmigo".
+model frame_shares {
+  id        BigInt           @id @default(autoincrement())
+  frameId   BigInt
+  userId    BigInt
+  createdAt DateTime         @default(now())
+  frame     frames_finalized @relation(fields: [frameId], references: [id], onDelete: Cascade, map: "fk_frame_shares_frame")
+  user      user             @relation(fields: [userId], references: [id], onDelete: Cascade, map: "fk_frame_shares_user")
+
+  @@unique([frameId, userId])
+  @@index([userId], map: "idx_frame_shares_user")
 }

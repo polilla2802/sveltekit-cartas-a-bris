@@ -1,82 +1,39 @@
-import { error, json, type RequestHandler } from '@sveltejs/kit';
-import prisma from '$lib/prisma';
-import { bigIntToString } from "$utils/bigIntToString";
+import { error } from "@sveltejs/kit";
+import { Prisma } from "@prisma/client";
+import type { RequestHandler } from "./$types";
+import prisma from "$lib/prisma";
+import { ok, parseId, rethrow } from "$lib/server/http";
+import { designInclude, requireSelfOrAdmin } from "$lib/server/permissions";
 
-export const GET: RequestHandler = async ({ params }) => {
-  const userId = params.id;
-
-  if (!userId) {
-    throw error(400, "User ID not provided");
-  }
+/** Diseños creados por un usuario (incluye privados). Solo el propio usuario o un admin. */
+export const GET: RequestHandler = async ({ params, locals }) => {
+  const userId = parseId(params.id, "User ID");
+  requireSelfOrAdmin(locals, userId);
 
   try {
-    const frameDesignsValue = await prisma.frame_designs.findMany({
-      where: {
-        createdBy: BigInt(userId),
-      },
-      include: {
-        frame_types: true,
-        user: true
-      },
+    const frameDesigns = await prisma.frame_designs.findMany({
+      where: { createdBy: userId },
+      include: designInclude,
+      orderBy: { createdAt: "desc" },
     });
-
-    // Serialize with the custom replacer to convert BigInt to Number
-    const serializedData = JSON.stringify(frameDesignsValue, bigIntToString);
-
-    // Parse the serialized data back to an object (optional step)
-    const frameDesigns = JSON.parse(serializedData);
-
-    return json({ frameDesigns }, {
-      headers: {
-        'Access-Control-Allow-Origin': '*',
-      },
-    });
+    return ok({ frameDesigns });
   } catch (err) {
-    console.error(err);
-    throw error(500, `Failed to retrieve frame_designs records: ${(err as Error).message}`);
+    rethrow(err, "No se pudieron obtener los diseños del usuario");
   }
 };
 
+/** Borra todos los diseños de un usuario. Falla con 409 si alguno tiene cartas. */
+export const DELETE: RequestHandler = async ({ params, locals }) => {
+  const userId = parseId(params.id, "User ID");
+  requireSelfOrAdmin(locals, userId);
 
-export const DELETE: RequestHandler = async ({ params }) => {
-  const userId = params.id;
-
-  if (!userId) {
-    throw error(400, "User ID not provided");
-  }
   try {
-    // Check if the Frame Finalized exists
-    const existingFrameDesigns = await prisma.frame_designs.findMany({
-      where: {
-        createdBy: BigInt(userId),
-      },
-    });
-
-    if (!existingFrameDesigns) {
-      throw new Error("Frame Designs not found");
-    }
-    // Delete the frames
-    const framesDeleted = await prisma.frames_finalized.deleteMany({
-      where: {
-        id: BigInt(userId),
-      },
-    });
-
-    return json(
-      {
-        message: `${framesDeleted.count} Frame Designs with userId ${userId} deleted successfully`,
-      },
-      {
-        headers: {
-          "Access-Control-Allow-Origin": "*",
-        },
-      }
-    );
+    const { count } = await prisma.frame_designs.deleteMany({ where: { createdBy: userId } });
+    return ok({ message: `${count} diseños del usuario ${userId} eliminados`, count });
   } catch (err) {
-    console.error(err);
-    throw error(
-      500,
-      `Failed to delete Frame Designs: ${(err as Error).message}`
-    );
+    if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2003") {
+      throw error(409, "No se puede borrar: hay cartas que usan alguno de estos diseños");
+    }
+    rethrow(err, "No se pudieron eliminar los diseños del usuario");
   }
 };

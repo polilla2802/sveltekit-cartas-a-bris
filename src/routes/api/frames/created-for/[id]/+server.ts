@@ -1,83 +1,34 @@
-import { error, json, type RequestHandler } from '@sveltejs/kit';
-import prisma from '$lib/prisma';
-import { bigIntToString } from "$utils/bigIntToString";
+import type { RequestHandler } from "./$types";
+import prisma from "$lib/prisma";
+import { ok, parseId, rethrow } from "$lib/server/http";
+import { finalizedInclude, requireSelfOrAdmin } from "$lib/server/permissions";
 
-export const GET: RequestHandler = async ({ params }) => {
-  const forUserId = params.id;
-
-  if (!forUserId) {
-    throw error(400, "User ID not provided");
-  }
+/** Cartas recibidas por un usuario (incluye privadas). Solo el propio usuario o un admin. */
+export const GET: RequestHandler = async ({ params, locals }) => {
+  const userId = parseId(params.id, "User ID");
+  requireSelfOrAdmin(locals, userId);
 
   try {
-    const framesFinalizedVlue = await prisma.frames_finalized.findMany({
-      where: {
-        createdFor: BigInt(forUserId),
-      },
-      include: {
-        frame_designs: true,
-        userCreator: true,
-        userFor: true
-      },
+    const framesFinalized = await prisma.frames_finalized.findMany({
+      where: { createdFor: userId },
+      include: finalizedInclude,
+      orderBy: { createdAt: "desc" },
     });
-
-    // Serialize with the custom replacer to convert BigInt to Number
-    const serializedData = JSON.stringify(framesFinalizedVlue, bigIntToString);
-
-    // Parse the serialized data back to an object (optional step)
-    const framesFinalized = JSON.parse(serializedData);
-
-    return json({ framesFinalized }, {
-      headers: {
-        'Access-Control-Allow-Origin': '*',
-      },
-    });
+    return ok({ framesFinalized });
   } catch (err) {
-    console.error(err);
-    throw error(500, `Failed to retrieve frames_finalized records: ${(err as Error).message}`);
+    rethrow(err, "No se pudieron obtener las cartas recibidas");
   }
 };
 
+/** Borra todas las cartas recibidas por un usuario. Solo el propio usuario o un admin. */
+export const DELETE: RequestHandler = async ({ params, locals }) => {
+  const userId = parseId(params.id, "User ID");
+  requireSelfOrAdmin(locals, userId);
 
-export const DELETE: RequestHandler = async ({ params }) => {
-  const forUserId = params.id;
-
-  if (!forUserId) {
-    throw error(400, "User ID not provided");
-  }
   try {
-    // Check if the Frame Finalized exists
-    const existingFrameFinalized = await prisma.frames_finalized.findMany({
-      where: {
-        createdFor: BigInt(forUserId),
-      },
-    });
-
-    if (!existingFrameFinalized) {
-      throw new Error("Frames Finalized not found");
-    }
-    // Delete the frames
-    const framesDeleted = await prisma.frames_finalized.deleteMany({
-      where: {
-        createdFor: BigInt(forUserId),
-      },
-    });
-
-    return json(
-      {
-        message: `${framesDeleted.count} Frames Finalized with designID ${forUserId} deleted successfully`,
-      },
-      {
-        headers: {
-          "Access-Control-Allow-Origin": "*",
-        },
-      }
-    );
+    const { count } = await prisma.frames_finalized.deleteMany({ where: { createdFor: userId } });
+    return ok({ message: `${count} cartas recibidas por el usuario ${userId} eliminadas`, count });
   } catch (err) {
-    console.error(err);
-    throw error(
-      500,
-      `Failed to delete Frames Finalized: ${(err as Error).message}`
-    );
+    rethrow(err, "No se pudieron eliminar las cartas recibidas");
   }
 };

@@ -1,228 +1,103 @@
-import { error, json, type RequestHandler } from "@sveltejs/kit";
+import { error } from "@sveltejs/kit";
+import type { RequestHandler } from "./$types";
 import prisma from "$lib/prisma";
-import { storage } from "$lib/firebase/firebase";
-import { ref, uploadBytes, getDownloadURL } from "firebase/storage";
-import { bigIntToString } from "$utils/bigIntToString";
-import { parseBoolean } from "$utils/parseBoolean";
+import {
+  getFile,
+  ok,
+  optionalString,
+  parseBooleanField,
+  parseCreatedAt,
+  parseId,
+  parseOptionalId,
+  rethrow,
+} from "$lib/server/http";
+import { canSeeFinalized, finalizedInclude, requireOwner } from "$lib/server/permissions";
+import { assertUsableDesign, assertUserExists, parseSpotifyTrackId } from "$lib/server/frames";
+import { uploadImage } from "$lib/server/storage";
 
-export const GET: RequestHandler = async ({ params }) => {
-  const frameFinalizedId = params.id;
-
-  if (!frameFinalizedId) {
-    throw error(400, "Frame Finalized ID not provided");
-  }
+/** 200 si es pública o el usuario es autor/destinatario; 403 si no; 404 si no existe. */
+export const GET: RequestHandler = async ({ params, locals }) => {
+  const id = parseId(params.id, "Frame Finalized ID");
 
   try {
-    // Fetch the Frame Finalized by ID
-    const frameFinalizedValue = await prisma.frames_finalized.findUnique({
-      where: {
-        id: BigInt(frameFinalizedId),
-      },
-      include: {
-        frame_designs: true,
-        userCreator: true,
-        userFor: true
-      },
+    const frameFinalized = await prisma.frames_finalized.findUnique({
+      where: { id },
+      include: finalizedInclude,
     });
-
-    // Serialize with the custom replacer to convert BigInt to Number
-    const serializedData = JSON.stringify(frameFinalizedValue, bigIntToString);
-
-    // Parse the serialized data back to an object (optional step)
-    const frameFinalized = JSON.parse(serializedData);
-
-    if (!frameFinalized) {
-      throw new Error("Frame Finalized not found");
+    if (!frameFinalized) throw error(404, "Carta no encontrada");
+    if (!canSeeFinalized(locals.user, frameFinalized)) {
+      throw error(403, "No tienes permiso para ver esta carta");
     }
-
-    return json(
-      { frameFinalized },
-      {
-        headers: {
-          "Access-Control-Allow-Origin": "*",
-        },
-      }
-    );
+    return ok({ frameFinalized });
   } catch (err) {
-    console.error(err);
-    throw error(
-      500,
-      `Failed to fetch Frame Finalized: ${(err as Error).message}`
-    );
+    rethrow(err, "No se pudo obtener la carta");
   }
 };
 
-export const PUT: RequestHandler = async ({ params, request }) => {
-  const frameFinalizedId = params.id;
-
-  if (!frameFinalizedId) {
-    throw error(400, "Frame Finalized ID not provided");
-  }
-
-  console.log(frameFinalizedId);
-
+/** Solo el autor (o admin). Todos los campos son opcionales; `userId` solo lo puede cambiar un admin. */
+export const PUT: RequestHandler = async ({ params, request, locals }) => {
+  const id = parseId(params.id, "Frame Finalized ID");
   const data = await request.formData();
-  const fileValue = data.get("file") as File | null; // File can be optional
-  const nameValue = data.get("name");
-  const frameDesignIdValue = data.get("designId");
-  const trackIdValue = data.get("trackId");
-  const userIdValue = data.get("userId");
-  const createdForIdValue = data.get("createdForId");
-  const createdAtValue = data.get("createdAt");
-  const isPublicValue = data.get("isPublic");
 
   try {
-    // Fetch the existing frame finalized by ID
-    const existingFrameFinalized = await prisma.frames_finalized.findUnique({
-      where: {
-        id: BigInt(frameFinalizedId),
-      },
-    });
+    const existing = await prisma.frames_finalized.findUnique({ where: { id } });
+    if (!existing) throw error(404, "Carta no encontrada");
+    const user = requireOwner(locals, existing.createdBy);
 
-    if (!existingFrameFinalized) {
-      throw error(404, "Frame Finalized not found");
+    const designId = parseOptionalId(data.get("designId"), "designId");
+    if (designId !== undefined && designId !== existing.designId) {
+      await assertUsableDesign(user, designId);
     }
 
-    let downloadURL = existingFrameFinalized.url;
+    const createdFor = parseOptionalId(data.get("createdForId"), "createdForId");
+    if (createdFor !== undefined) await assertUserExists(createdFor, "createdForId");
 
-    // Handle file upload if a new file is provided
-    if (fileValue) {
-      const storageRef = ref(storage, `frames_finalized/${fileValue.name}`);
-      const snapshot = await uploadBytes(storageRef, fileValue);
-      downloadURL = await getDownloadURL(snapshot.ref);
+    const createdBy = parseOptionalId(data.get("userId"), "userId");
+    if (createdBy !== undefined && createdBy !== existing.createdBy) {
+      if (!user.isAdmin) throw error(403, "Solo un admin puede cambiar el autor");
+      await assertUserExists(createdBy, "userId");
     }
 
-    // Use existing values if new ones are not provided, ensuring the types are consistent
-    const name = nameValue
-      ? (nameValue as string)
-      : existingFrameFinalized.name;
+    const trackId = parseSpotifyTrackId(data.get("trackId"));
+    const file = getFile(data.get("file"));
+    const url = file ? await uploadImage("frames_finalized", file) : undefined;
 
-          // Use existing values if new ones are not provided, ensuring the types are consistent
-    const trackId = trackIdValue
-    ? (trackIdValue as string)
-    : existingFrameFinalized.trackId;
-
-    // Ensure frameDesignId is a number or fallback to existing value
-    const frameDesignId =
-      frameDesignIdValue !== null && frameDesignIdValue !== undefined
-        ? BigInt(frameDesignIdValue as string)
-        : existingFrameFinalized.designId;
-
-
-    // Ensure userId is a number or fallback to existing value
-    const userId =
-      userIdValue !== null && userIdValue !== undefined
-        ? BigInt(userIdValue as string)
-        : existingFrameFinalized.createdBy;
-
-    // Ensure userId is a number or fallback to existing value
-    const createdForId =
-      createdForIdValue !== null && createdForIdValue !== undefined
-        ? BigInt(createdForIdValue as string)
-        : existingFrameFinalized.createdFor;
-
-    // Parse createdAt
-    let createdAt: Date | undefined;
-
-    if (createdAtValue !== null && createdAtValue !== undefined) {
-      const parsedCreatedAt = new Date(parseInt(createdAtValue as string));
-      if (isNaN(parsedCreatedAt.getTime())) {
-        throw error(400, "Invalid createdAt");
-      }
-      createdAt = parsedCreatedAt;
-    } else {
-      createdAt = existingFrameFinalized.createdAt;
-    }
-
-    const isPublic =
-      isPublicValue !== null && isPublicValue !== undefined
-        ? parseBoolean(isPublicValue)
-        : existingFrameFinalized.isPublic;
-
-
-    // Update the frame finalized in the database
-    const updatedFrameFinalizedValue = await prisma.frames_finalized.update({
-      where: {
-        id: BigInt(frameFinalizedId),
-      },
+    const frameFinalized = await prisma.frames_finalized.update({
+      where: { id },
       data: {
-        url: downloadURL,
-        name: name,
-        trackId: trackId,
-        designId: frameDesignId,
-        createdBy: userId,
-        createdFor: createdForId,
-        createdAt: createdAt,
-        isPublic: isPublic
+        url,
+        name: optionalString(data.get("name")),
+        trackId,
+        designId,
+        createdBy,
+        createdFor,
+        isPublic: parseBooleanField(data.get("isPublic"), "isPublic"),
+        createdAt: parseCreatedAt(data.get("createdAt")),
       },
+      include: finalizedInclude,
     });
 
-    // Serialize with the custom replacer to convert BigInt to Number
-    const serializedData = JSON.stringify(updatedFrameFinalizedValue, bigIntToString);
-
-    // Parse the serialized data back to an object (optional step)
-    const updatedFrameFinalized = JSON.parse(serializedData);
-
-    return json(
-      {
-        message: "Frame Finalized updated successfully",
-        frameFinalized: updatedFrameFinalized,
-      },
-      {
-        headers: {
-          "Access-Control-Allow-Origin": "*",
-        },
-      }
-    );
+    return ok({ message: "Carta actualizada", frameFinalized });
   } catch (err) {
-    console.error(err);
-    throw error(
-      500,
-      `Failed to update Frame Finalized: ${(err as Error).message}`
-    );
+    rethrow(err, "No se pudo actualizar la carta");
   }
 };
 
-export const DELETE: RequestHandler = async ({ params }) => {
-  const frameFinalizedId = params.id;
-
-  if (!frameFinalizedId) {
-    throw error(400, "Frame Finalized ID not provided");
-  }
+/** Solo el autor (o admin). */
+export const DELETE: RequestHandler = async ({ params, locals }) => {
+  const id = parseId(params.id, "Frame Finalized ID");
 
   try {
-    // Check if the Frame Finalized exists
-    const existingFrameFinalized = await prisma.frames_finalized.findUnique({
-      where: {
-        id: BigInt(frameFinalizedId),
-      },
+    const existing = await prisma.frames_finalized.findUnique({
+      where: { id },
+      select: { createdBy: true },
     });
+    if (!existing) throw error(404, "Carta no encontrada");
+    requireOwner(locals, existing.createdBy);
 
-    if (!existingFrameFinalized) {
-      throw new Error("Frame Finalized not found");
-    }
-    // Delete the user
-    await prisma.frames_finalized.delete({
-      where: {
-        id: BigInt(frameFinalizedId),
-      },
-    });
-
-    return json(
-      {
-        message: `Frame Finalized with ID ${frameFinalizedId} deleted successfully`,
-      },
-      {
-        headers: {
-          "Access-Control-Allow-Origin": "*",
-        },
-      }
-    );
+    await prisma.frames_finalized.delete({ where: { id } });
+    return ok({ message: `Carta ${id} eliminada` });
   } catch (err) {
-    console.error(err);
-    throw error(
-      500,
-      `Failed to delete Frame Finalized: ${(err as Error).message}`
-    );
+    rethrow(err, "No se pudo eliminar la carta");
   }
 };

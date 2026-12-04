@@ -1,173 +1,84 @@
-import { error, json } from '@sveltejs/kit';
-import { storage } from '$lib/firebase/firebase';
-import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
-import type { RequestHandler } from './$types';
-import prisma from '$lib/prisma';
-import { bigIntToString } from "$utils/bigIntToString";
-import { Prisma } from '@prisma/client';
-import { parseBoolean } from '$utils/parseBoolean';
+import { error } from "@sveltejs/kit";
+import type { RequestHandler } from "./$types";
+import prisma from "$lib/prisma";
+import {
+  getFile,
+  ok,
+  optionalString,
+  parseBooleanField,
+  parseCreatedAt,
+  parseOptionalId,
+  rethrow,
+} from "$lib/server/http";
+import { finalizedInclude, requireUser, visibleFinalizedWhere } from "$lib/server/permissions";
+import {
+  assertUsableDesign,
+  assertUserExists,
+  parseSpotifyTrackId,
+  resolveCreator,
+} from "$lib/server/frames";
+import { uploadImage } from "$lib/server/storage";
 
-export const GET: RequestHandler = async () => {
+/** Cartas visibles para quien pregunta: públicas + creadas o recibidas por él (todas si es admin). */
+export const GET: RequestHandler = async ({ locals }) => {
   try {
-    const framesFinalizedVlue = await prisma.frames_finalized.findMany({
-      where: {
-        isPublic: false
-      },
-      include: {
-        frame_designs: true,
-        userCreator: true,
-        userFor: true
-      },
+    const framesFinalized = await prisma.frames_finalized.findMany({
+      where: visibleFinalizedWhere(locals.user),
+      include: finalizedInclude,
+      orderBy: { createdAt: "desc" },
     });
-
-    // Serialize with the custom replacer to convert BigInt to Number
-    const serializedData = JSON.stringify(framesFinalizedVlue, bigIntToString);
-
-    // Parse the serialized data back to an object (optional step)
-    const framesFinalized = JSON.parse(serializedData);
-
-    return json({ framesFinalized }, {
-      headers: {
-        'Access-Control-Allow-Origin': '*',
-      },
-    });
+    return ok({ framesFinalized });
   } catch (err) {
-    console.error(err);
-    throw error(500, `Failed to retrieve frames_finalized records: ${(err as Error).message}`);
+    rethrow(err, "No se pudieron obtener las cartas");
   }
 };
 
-
-export const POST: RequestHandler = async ({ request }) => {
+/**
+ * Crea una carta. Requiere sesión.
+ * form-data: file*, name*, designId*, createdForId*, isPublic*, trackId (id o enlace de Spotify),
+ *            createdAt (ms), userId (solo admin, para crear a nombre de otro)
+ */
+export const POST: RequestHandler = async ({ request, locals }) => {
+  const user = requireUser(locals);
   const data = await request.formData();
-  const file = data.get('file') as File;
-  const nameValue = data.get('name');
-  const designIdValue = data.get('designId');
-  const trackIdValue = data.get('trackId');
-  const userIdValue = data.get('userId');
-  const createdForIdValue = data.get("createdForId");
-  const isPublicValue = data.get("isPublic");
-  const createdAtValue = data.get("createdAt");
 
-  if (!file) {
-    throw error(400, 'File not provided');
-  }
+  const file = getFile(data.get("file"));
+  const name = optionalString(data.get("name"));
+  const designId = parseOptionalId(data.get("designId"), "designId");
+  const createdFor = parseOptionalId(data.get("createdForId"), "createdForId");
+  const isPublic = parseBooleanField(data.get("isPublic"), "isPublic");
+  const trackId = parseSpotifyTrackId(data.get("trackId"));
+  const createdBy = resolveCreator(user, parseOptionalId(data.get("userId"), "userId"));
 
-  if (!nameValue) {
-    throw error(400, 'name not provided');
-  }
-
-  if (!designIdValue) {
-    throw error(400, 'designId not provided');
-  }
-
-  if (!userIdValue) {
-    throw error(400, 'userId not provided');
-  }
-
-  if (!createdForIdValue) {
-    throw error(400, 'createdForId not provided');
-  }
-
-  if (!isPublicValue) {
-    throw error(400, 'isPublic not provided');
-  }
-
-  const name = (nameValue as string);
-  const trackId = (trackIdValue as string);
-
-  let designId: bigint;
-  let userId: bigint;
-  let createdForId: bigint;
-  let isPublic: boolean | undefined;
+  if (!file) throw error(400, "file es obligatorio");
+  if (!name) throw error(400, "name es obligatorio");
+  if (designId === undefined) throw error(400, "designId es obligatorio");
+  if (createdFor === undefined) throw error(400, "createdForId es obligatorio");
+  if (isPublic === undefined) throw error(400, "isPublic es obligatorio");
 
   try {
-    designId = BigInt(designIdValue as string);
-    // You can now use designId as a BigInt
-    console.log(designId);
-  } catch (e) {
-    throw error(500, `designId must be a valid number: ${(e as Error).message}`);
-  }
+    await assertUsableDesign(user, designId);
+    await assertUserExists(createdFor, "createdForId");
+    if (createdBy !== user.id) await assertUserExists(createdBy, "userId");
 
-  try {
-    userId = BigInt(userIdValue as string);
-    // You can now use designId as a BigInt
-    console.log(userId);
-  } catch (e) {
-    throw error(500, `userId must be a valid number: ${(e as Error).message}`);
-  }
+    const url = await uploadImage("frames_finalized", file);
 
-  try {
-    createdForId = BigInt(createdForIdValue as string);
-    // You can now use designId as a BigInt
-    console.log(createdForId);
-  } catch (e) {
-    throw error(500, `createdForId must be a valid number: ${(e as Error).message}`);
-  }
-
-  isPublic = parseBoolean(isPublicValue);
-
-  // Parse createdAt
-  let createdAt: Date | undefined;
-
-  if (createdAtValue !== null && createdAtValue !== undefined) {
-    // Attempt to parse createdAtValue as a date
-    const parsedCreatedAt = new Date(parseInt(createdAtValue as string));
-    if (isNaN(parsedCreatedAt.getTime())) {
-      throw error(400, "Invalid createdAt");
-    }
-    createdAt = parsedCreatedAt;
-  } else {
-    // Default to current date/time if createdAtValue is not provided
-    createdAt = new Date();
-  }
-
-  const storageRef = ref(storage, `frames_finalized/${file.name}`);
-
-
-  try {
-    const snapshot = await uploadBytes(storageRef, file);
-    const downloadURL = await getDownloadURL(snapshot.ref);
-
-    const newFrameFinalizedValue = await prisma.frames_finalized.create({
+    const frameFinalized = await prisma.frames_finalized.create({
       data: {
-        url: downloadURL,
-        name: name,
-        trackId: trackId,
-        designId: designId,
-        createdBy: userId,
-        createdFor: createdForId,
-        isPublic: isPublic,
-        createdAt: createdAt
+        url,
+        name,
+        trackId,
+        designId,
+        createdBy,
+        createdFor,
+        isPublic,
+        createdAt: parseCreatedAt(data.get("createdAt")),
       },
-      include: {
-        frame_designs: true,
-      },
+      include: finalizedInclude,
     });
 
-    console.log(newFrameFinalizedValue);
-
-    // Serialize with the custom replacer to convert BigInt to Number
-    const serializedData = JSON.stringify(newFrameFinalizedValue, bigIntToString);
-
-    // Parse the serialized data back to an object (optional step)
-    const newFrameFinalized = JSON.parse(serializedData);
-
-    return json({ frameFinalized: newFrameFinalized, message: 'Frame finalized uploaded with the url:', url: downloadURL }, {
-      headers: {
-        'Access-Control-Allow-Origin': '*',
-      },
-    });
-
+    return ok({ frameFinalized, message: "Carta creada", url });
   } catch (err) {
-    if (err instanceof Prisma.PrismaClientKnownRequestError) {
-      if (err.code === 'P2003') {
-        throw error(400, 'Invalid foreign key value: Either designId or userId does not exist');
-      }
-    }
-
-    console.log(err);
-    throw error(500, `Upload failed: ${(err as Error).message}`);
+    rethrow(err, "No se pudo crear la carta");
   }
 };
-

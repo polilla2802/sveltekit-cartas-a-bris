@@ -1,154 +1,60 @@
-import { error, json, type RequestHandler } from '@sveltejs/kit';
-import prisma from '$lib/prisma';
-import { bigIntToString } from "$utils/bigIntToString";
+import { error } from "@sveltejs/kit";
+import type { RequestHandler } from "./$types";
+import prisma from "$lib/prisma";
+import { ok, parseId, rethrow } from "$lib/server/http";
+import { requireSelfOrAdmin } from "$lib/server/permissions";
+import { assertUserNameFree, parseProfileFields } from "$lib/server/users";
 
-export const GET: RequestHandler = async ({ params }) => {
-	const userId = params.id;
+/** Perfil completo. Solo el propio usuario o un admin. */
+export const GET: RequestHandler = async ({ params, locals }) => {
+  const id = parseId(params.id, "User ID");
+  requireSelfOrAdmin(locals, id);
 
-	if (!userId) {
-		throw error(400, 'user ID not provided');
-	}
-
-	try {
-		// Fetch the user by ID
-		const userValue = await prisma.user.findUnique({
-			where: {
-				id: BigInt(userId),
-			},
-		});
-
-		// Serialize with the custom replacer to convert BigInt to Number
-		const serializedData = JSON.stringify(userValue, bigIntToString);
-
-		// Parse the serialized data back to an object (optional step)
-		const user = JSON.parse(serializedData);
-
-		if (!user) {
-			throw new Error('user not found');
-		}
-
-		return json({ user }, {
-			headers: {
-				'Access-Control-Allow-Origin': '*',
-			},
-		});
-
-	} catch (err) {
-		console.error(err);
-		throw error(500, `Failed to fetch user: ${(err as Error).message}`);
-	}
+  try {
+    const user = await prisma.user.findUnique({ where: { id } });
+    if (!user) throw error(404, "Usuario no encontrado");
+    return ok({ user });
+  } catch (err) {
+    rethrow(err, "No se pudo obtener el usuario");
+  }
 };
 
-export const PUT: RequestHandler = async ({ params, request }) => {
-	const userId = params.id;
+/**
+ * Edita el perfil. Solo el propio usuario o un admin.
+ * form-data opcional: userName, name, phoneNumber, gender, age.
+ * firebaseUid y email no se pueden cambiar aquí (vienen de Firebase Auth).
+ */
+export const PUT: RequestHandler = async ({ params, request, locals }) => {
+  const id = parseId(params.id, "User ID");
+  requireSelfOrAdmin(locals, id);
 
-	if (!userId) {
-		throw error(400, 'user ID not provided');
-	}
+  const profile = parseProfileFields(await request.formData());
 
-	const data = await request.formData();
-	const firebaseUidValue = data.get('firebaseUid');
-	const userNameValue = data.get('userName');
-	const nameValue = data.get('name');
-	const phoneNumberValue = data.get('phoneNumber');
-	const emailValue = data.get('email');
-	const genderValue = data.get('gender');
-	const ageValue = data.get('age');
-	let age;
-	try {
-		// Fetch the user by ID
-		const existingUser = await prisma.user.findUnique({
-			where: {
-				id: BigInt(userId),
-			},
-		});
+  try {
+    if (profile.userName) await assertUserNameFree(profile.userName, id);
 
-		if (!existingUser) {
-			throw new Error('user not found');
-		}
-
-		if (!ageValue) {
-			age = existingUser.age;
-		} else {
-			age = parseInt(ageValue as string);
-		}
-
-		const firebaseUid = (firebaseUidValue as string)
-		const userName = (userNameValue as string)
-		const name = (nameValue as string)
-		const phoneNumber = (phoneNumberValue as string)
-		const email = (emailValue as string)
-		const gender = (genderValue as string)
-
-		// Update user fields
-		const updatedUserValue = await prisma.user.update({
-			where: {
-				id: BigInt(userId),
-			},
-			data: {
-				firebaseUid: firebaseUid ?? existingUser.firebaseUid,
-				userName: userName ?? existingUser.userName,
-				name: name ?? existingUser.name,
-				phoneNumber: phoneNumber ?? existingUser.phoneNumber,
-				email: email ?? existingUser.email,
-				gender: gender ?? existingUser.gender,
-				age: age ?? existingUser.age,
-			},
-		});
-
-		// Serialize with the custom replacer to convert BigInt to Number
-		const serializedData = JSON.stringify(updatedUserValue, bigIntToString);
-
-		// Parse the serialized data back to an object (optional step)
-		const updatedUser = JSON.parse(serializedData);
-
-		return json({ message: 'user updated:', user: updatedUser }, {
-			headers: {
-				'Access-Control-Allow-Origin': '*',
-			},
-		});
-
-	} catch (err) {
-		console.error(err);
-		throw error(500, `Failed to update user: ${(err as Error).message}`);
-	}
+    const user = await prisma.user.update({
+      where: { id },
+      data: profile,
+    });
+    return ok({ message: "Usuario actualizado", user });
+  } catch (err) {
+    rethrow(err, "No se pudo actualizar el usuario");
+  }
 };
 
+/**
+ * Borra el usuario de la BD (sus cartas y diseños quedan sin autor). No borra la cuenta de Firebase.
+ * Solo el propio usuario o un admin.
+ */
+export const DELETE: RequestHandler = async ({ params, locals }) => {
+  const id = parseId(params.id, "User ID");
+  requireSelfOrAdmin(locals, id);
 
-export const DELETE: RequestHandler = async ({ params }) => {
-	const userId = params.id;
-
-	if (!userId) {
-		throw error(400, 'user ID not provided');
-	}
-
-	try {
-		// Check if the user exists
-		const existingUser = await prisma.user.findUnique({
-			where: {
-				id: BigInt(userId),
-			},
-		});
-
-		if (!existingUser) {
-			throw new Error('user not found');
-		}
-
-		// Delete the user
-		await prisma.user.delete({
-			where: {
-				id: BigInt(userId),
-			},
-		});
-
-		return json({ message: `user with ID ${userId} deleted successfully` }, {
-			headers: {
-				'Access-Control-Allow-Origin': '*',
-			},
-		});
-
-	} catch (err) {
-		console.error(err);
-		throw error(500, `Failed to delete user: ${(err as Error).message}`);
-	}
+  try {
+    await prisma.user.delete({ where: { id } });
+    return ok({ message: `Usuario ${id} eliminado` });
+  } catch (err) {
+    rethrow(err, "No se pudo eliminar el usuario");
+  }
 };

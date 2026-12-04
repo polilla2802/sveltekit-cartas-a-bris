@@ -1,117 +1,72 @@
-import { error, json, type RequestHandler } from '@sveltejs/kit';
-import prisma from '$lib/prisma';
-import { bigIntToString } from "$utils/bigIntToString";
+import { error } from "@sveltejs/kit";
+import type { RequestHandler } from "./$types";
+import prisma from "$lib/prisma";
+import { ok, optionalString, rethrow } from "$lib/server/http";
+import { requireUser } from "$lib/server/permissions";
+import { assertUserNameFree, generateUserName, parseProfileFields } from "$lib/server/users";
 
-export const GET: RequestHandler = async () => {
+/**
+ * Directorio de usuarios (requiere sesión). Sirve para encontrar el `id` del destinatario de una carta.
+ * Solo un admin recibe los perfiles completos.
+ */
+export const GET: RequestHandler = async ({ locals }) => {
+  const user = requireUser(locals);
+
   try {
-    const usersValue = await prisma.user.findMany({
-      include: {
-        frames_finalized: true,
-      },
-    });
-
-    // Serialize with the custom replacer to convert BigInt to Number
-    const serializedData = JSON.stringify(usersValue, bigIntToString);
-
-    // Parse the serialized data back to an object (optional step)
-    const users = JSON.parse(serializedData);
-
-    return json({ users }, {
-      headers: {
-        'Access-Control-Allow-Origin': '*',
-      },
-    });
+    const users = user.isAdmin
+      ? await prisma.user.findMany({ orderBy: { id: "asc" } })
+      : await prisma.user.findMany({
+          select: { id: true, userName: true, name: true },
+          orderBy: { userName: "asc" },
+        });
+    return ok({ users });
   } catch (err) {
-    console.error(err);
-    throw error(500, `Failed to retrieve frame_designs records: ${(err as Error).message}`);
+    rethrow(err, "No se pudieron obtener los usuarios");
   }
 };
 
+/**
+ * Registra en la BD al usuario de Firebase que hace la petición (requiere su ID token).
+ * firebaseUid y email salen del token, no del formulario.
+ * form-data: userName, name, phoneNumber, gender (M/F/O), age.
+ * Si no llega userName (registro con Google) se genera uno único a partir del nombre o del email.
+ */
+export const POST: RequestHandler = async ({ request, locals }) => {
+  const session = locals.user;
+  if (!session) throw error(401, "Inicia sesión en Firebase antes de registrarte");
+  if (session.id !== null) throw error(409, "Este usuario ya está registrado");
 
-export const POST: RequestHandler = async ({ request }) => {
   const data = await request.formData();
-  const firebaseUidValue = data.get('firebaseUid');
-  const userNameValue = data.get('userName');
-  const nameValue = data.get('name');
-  const phoneNumberValue = data.get('phoneNumber');
-  const emailValue = data.get('email');
-  const genderValue = data.get('gender');
-  const ageValue = data.get('age');
+  const profile = parseProfileFields(data);
+  const email = session.email ?? optionalString(data.get("email"));
+  if (!email) throw error(400, "email es obligatorio");
 
-  if (!firebaseUidValue) {
-    throw error(400, 'firebaseUid not provided');
-  }
-
-  if (!userNameValue) {
-    throw error(400, 'userName not provided');
-  }
-
-  if (!nameValue) {
-    throw error(400, 'name not provided');
-  }
-
-  if (!emailValue) {
-    throw error(400, 'email not provided');
-  }
-
-  const age = parseInt(ageValue as string);
-
-  const firebaseUid = (firebaseUidValue as string)
-  const userName = (userNameValue as string)
-  const name = (nameValue as string)
-  const phoneNumber = (phoneNumberValue as string)
-  const email = (emailValue as string)
-  const gender = (genderValue as string)
   try {
+    const emailTaken = await prisma.user.findUnique({ where: { email }, select: { id: true } });
+    if (emailTaken) throw error(409, "Ya existe un usuario con ese email");
 
-    // Check if email or username already exist
-    const existingUserName = await prisma.user.findFirst({
-      where: {
-        userName: userName
-      },
-    });
-
-    if (existingUserName) {
-      throw new Error('user with the same userName already exists');
+    let userName: string;
+    if (profile.userName) {
+      await assertUserNameFree(profile.userName);
+      userName = profile.userName;
+    } else {
+      userName = await generateUserName(profile.name ?? session.name ?? email.split("@")[0]);
     }
 
-    // Check if email or username already exist
-    const existingEmail = await prisma.user.findFirst({
-      where: {
-        email: email
-      },
-    });
-
-    if (existingEmail) {
-      throw new Error('user with the same email already exists');
-    }
-
-    const userValvue = await prisma.user.create({
+    const user = await prisma.user.create({
       data: {
-        firebaseUid: firebaseUid,
-        userName: userName,
-        name: name,
-        phoneNumber: phoneNumber,
-        email: email,
-        gender: gender,
-        age: age
+        firebaseUid: session.uid,
+        email,
+        userName,
+        name: profile.name ?? session.name ?? userName,
+        phoneNumber: profile.phoneNumber,
+        gender: profile.gender,
+        age: profile.age,
       },
     });
 
-    // Serialize with the custom replacer to convert BigInt to Number
-    const serializedData = JSON.stringify(userValvue, bigIntToString);
-
-    // Parse the serialized data back to an object (optional step)
-    const user = JSON.parse(serializedData);
-
-    return json({ message: 'user uploaded:', user }, {
-      headers: {
-        'Access-Control-Allow-Origin': '*',
-      },
-    });
-
+    return ok({ message: "Usuario registrado", user });
   } catch (err) {
-    console.error(err);
-    throw error(500, `Upload failed: ${(err as Error).message}`);
+    rethrow(err, "No se pudo registrar el usuario");
   }
 };

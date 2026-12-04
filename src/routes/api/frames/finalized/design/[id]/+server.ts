@@ -1,94 +1,33 @@
-import { error, json, type RequestHandler } from "@sveltejs/kit";
+import type { RequestHandler } from "./$types";
 import prisma from "$lib/prisma";
-import { bigIntToString } from "$utils/bigIntToString";
+import { ok, parseId, rethrow } from "$lib/server/http";
+import { finalizedInclude, requireAdmin, visibleFinalizedWhere } from "$lib/server/permissions";
 
-export const GET: RequestHandler = async ({ params }) => {
-  const designId = params.id;
-
-  if (!designId) {
-    throw error(400, "Design ID not provided");
-  }
+/** Cartas que usan un diseño, filtradas a las que puede ver quien pregunta. */
+export const GET: RequestHandler = async ({ params, locals }) => {
+  const designId = parseId(params.id, "Design ID");
 
   try {
-    // Fetch the Frame Finalized by ID
-    const framesFinalizedValue = await prisma.frames_finalized.findMany({
-      where: {
-        designId: BigInt(designId)
-      },
-      include: {
-        frame_designs: true,
-        userCreator: true,
-        userFor: true
-      },
+    const framesFinalized = await prisma.frames_finalized.findMany({
+      where: { AND: [{ designId }, visibleFinalizedWhere(locals.user)] },
+      include: finalizedInclude,
+      orderBy: { createdAt: "desc" },
     });
-
-    // Serialize with the custom replacer to convert BigInt to Number
-    const serializedData = JSON.stringify(framesFinalizedValue, bigIntToString);
-
-    // Parse the serialized data back to an object (optional step)
-    const framesFinalized = JSON.parse(serializedData);
-
-    if (!framesFinalized) {
-      throw new Error("Frames Finalized not found");
-    }
-
-    return json(
-      { framesFinalized },
-      {
-        headers: {
-          "Access-Control-Allow-Origin": "*",
-        },
-      }
-    );
+    return ok({ framesFinalized });
   } catch (err) {
-    console.error(err);
-    throw error(
-      500,
-      `Failed to fetch Frames Finalized: ${(err as Error).message}`
-    );
+    rethrow(err, "No se pudieron obtener las cartas del diseño");
   }
 };
 
-export const DELETE: RequestHandler = async ({ params }) => {
-  const designId = params.id;
-
-  if (!designId) {
-    throw error(400, "Design ID not provided");
-  }
+/** Admin: borra todas las cartas que usan un diseño (pueden ser de distintos usuarios). */
+export const DELETE: RequestHandler = async ({ params, locals }) => {
+  requireAdmin(locals);
+  const designId = parseId(params.id, "Design ID");
 
   try {
-    // Check if the Frame Finalized exists
-    const existingFrameFinalized = await prisma.frames_finalized.findMany({
-      where: {
-        designId: BigInt(designId),
-      },
-    });
-
-    if (!existingFrameFinalized) {
-      throw new Error("Frames Finalized not found");
-    }
-    // Delete the frames
-    const framesDeleted = await prisma.frames_finalized.deleteMany({
-      where: {
-        designId: BigInt(designId),
-      },
-    });
-
-    return json(
-      {
-        message: `${framesDeleted.count} Frames Finalized with designID ${designId} deleted successfully`,
-      },
-      {
-        headers: {
-          "Access-Control-Allow-Origin": "*",
-        },
-      }
-    );
+    const { count } = await prisma.frames_finalized.deleteMany({ where: { designId } });
+    return ok({ message: `${count} cartas del diseño ${designId} eliminadas`, count });
   } catch (err) {
-    console.error(err);
-    throw error(
-      500,
-      `Failed to delete Frames Finalized: ${(err as Error).message}`
-    );
+    rethrow(err, "No se pudieron eliminar las cartas del diseño");
   }
 };

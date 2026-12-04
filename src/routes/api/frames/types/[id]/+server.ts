@@ -1,147 +1,48 @@
-import { error, json, type RequestHandler } from "@sveltejs/kit";
+import { error } from "@sveltejs/kit";
+import type { RequestHandler } from "./$types";
 import prisma from "$lib/prisma";
-import { bigIntToString } from "$utils/bigIntToString";
+import { ok, optionalString, parseId, rethrow } from "$lib/server/http";
+import { requireAdmin } from "$lib/server/permissions";
 
 export const GET: RequestHandler = async ({ params }) => {
-  const frameTypeId = params.id;
-
-  if (!frameTypeId) {
-    throw error(400, "Frame Type ID not provided");
-  }
+  const id = parseId(params.id, "Frame Type ID");
 
   try {
-    // Fetch the Frame Type by ID
-    const frameTypeValue = await prisma.frame_types.findUnique({
-      where: {
-        id: BigInt(frameTypeId),
-      }
-    });
-
-    // Serialize with the custom replacer to convert BigInt to Number
-    const serializedData = JSON.stringify(frameTypeValue, bigIntToString);
-
-    // Parse the serialized data back to an object (optional step)
-    const frameType = JSON.parse(serializedData);
-
-    if (!frameType) {
-      throw new Error("Frame Type not found");
-    }
-
-    return json(
-      { frameType },
-      {
-        headers: {
-          "Access-Control-Allow-Origin": "*",
-        },
-      }
-    );
+    const frameType = await prisma.frame_types.findUnique({ where: { id } });
+    if (!frameType) throw error(404, "Tipo no encontrado");
+    return ok({ frameType });
   } catch (err) {
-    console.error(err);
-    throw error(500, `Failed to fetch Frame Type: ${(err as Error).message}`);
+    rethrow(err, "No se pudo obtener el tipo");
   }
 };
 
-export const PUT: RequestHandler = async ({ params, request }) => {
-
-  const frameTypeId = params.id;
-
-  if (!frameTypeId) {
-    throw error(400, "Frame Type ID not provided");
-  }
+export const PUT: RequestHandler = async ({ params, request, locals }) => {
+  requireAdmin(locals);
+  const id = parseId(params.id, "Frame Type ID");
 
   const data = await request.formData();
-  const frameTypeValue = data.get("type");
+  const type = optionalString(data.get("type"));
 
   try {
-    // Fetch the existing frame Type by ID
-    const existingFrameType = await prisma.frame_types.findUnique({
-      where: {
-        id: BigInt(frameTypeId),
-      },
+    const frameType = await prisma.frame_types.update({
+      where: { id },
+      data: { type },
     });
-
-    if (!existingFrameType) {
-      throw error(404, "Frame Type not found");
-    }
-
-    // Use existing values if new ones are not provided, ensuring the types are consistent
-    const frameType = frameTypeValue
-      ? (frameTypeValue as string)
-      : existingFrameType.type;
-
-    // Update the frame Type in the database
-    const updatedFrameTypeValue = await prisma.frame_types.update({
-      where: {
-        id: BigInt(frameTypeId),
-      },
-      data: {
-        type: frameType,
-      },
-    });
-
-    // Serialize with the custom replacer to convert BigInt to Number
-    const serializedData = JSON.stringify(updatedFrameTypeValue, bigIntToString);
-
-    // Parse the serialized data back to an object (optional step)
-    const updatedFrameType = JSON.parse(serializedData);
-
-    return json(
-      {
-        message: "Frame Type updated successfully",
-        frameType: updatedFrameType,
-      },
-      {
-        headers: {
-          "Access-Control-Allow-Origin": "*",
-        },
-      }
-    );
+    return ok({ message: "Tipo actualizado", frameType });
   } catch (err) {
-    console.error(err);
-    throw error(
-      500,
-      `Failed to update Frame Type: ${(err as Error).message}`
-    );
+    rethrow(err, "No se pudo actualizar el tipo");
   }
 };
-export const DELETE: RequestHandler = async ({ params }) => {
-  const frameTypeId = params.id;
 
-  if (!frameTypeId) {
-    throw error(400, "Frame Type ID not provided");
-  }
+/** Admin. Ojo: borra en cascada los diseños de ese tipo (y falla si alguno tiene cartas). */
+export const DELETE: RequestHandler = async ({ params, locals }) => {
+  requireAdmin(locals);
+  const id = parseId(params.id, "Frame Type ID");
 
   try {
-    // Check if the Frame Type exists
-    const existingFrameType = await prisma.frame_types.findUnique({
-      where: {
-        id: BigInt(frameTypeId),
-      },
-    });
-
-    if (!existingFrameType) {
-      throw new Error("Frame Type not found");
-    }
-    // Delete the user
-    await prisma.frame_types.delete({
-      where: {
-        id: BigInt(frameTypeId),
-      },
-    });
-
-    return json(
-      { message: `Frame Type with ID ${frameTypeId} deleted successfully` },
-      {
-        headers: {
-          "Access-Control-Allow-Origin": "*",
-        },
-      }
-    );
+    await prisma.frame_types.delete({ where: { id } });
+    return ok({ message: `Tipo ${id} eliminado` });
   } catch (err) {
-    console.error(err);
-    throw error(
-      500,
-      `Failed to delete Frame Type: ${(err as Error).message}`
-    );
+    rethrow(err, "No se pudo eliminar el tipo");
   }
 };

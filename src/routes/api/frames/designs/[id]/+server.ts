@@ -1,202 +1,100 @@
-import { error, json, type RequestHandler } from "@sveltejs/kit";
+import { error } from "@sveltejs/kit";
+import { Prisma } from "@prisma/client";
+import type { RequestHandler } from "./$types";
 import prisma from "$lib/prisma";
-import { storage } from "$lib/firebase/firebase";
-import { ref, uploadBytes, getDownloadURL } from "firebase/storage";
-import { bigIntToString } from "$utils/bigIntToString";
-import { parseBoolean } from "$utils/parseBoolean";
+import {
+  getFile,
+  ok,
+  optionalString,
+  parseBooleanField,
+  parseCreatedAt,
+  parseId,
+  parseOptionalId,
+  rethrow,
+} from "$lib/server/http";
+import { canSeeDesign, designInclude, requireOwner } from "$lib/server/permissions";
+import { assertUserExists } from "$lib/server/frames";
+import { uploadImage } from "$lib/server/storage";
 
-export const GET: RequestHandler = async ({ params }) => {
-  const frameDesignId = params.id;
-
-  if (!frameDesignId) {
-    throw error(400, "Frame Design ID not provided");
-  }
+/** 200 si es público o del usuario; 403 si es privado de otro; 404 si no existe. */
+export const GET: RequestHandler = async ({ params, locals }) => {
+  const id = parseId(params.id, "Frame Design ID");
 
   try {
-    // Fetch the Frame Design by ID
-    const frameDesignValue = await prisma.frame_designs.findUnique({
-      where: {
-        id: BigInt(frameDesignId),
-      },
-      include: {
-        frame_types: true,
-        user: true,
-      },
+    const frameDesign = await prisma.frame_designs.findUnique({
+      where: { id },
+      include: designInclude,
     });
-
-    // Serialize with the custom replacer to convert BigInt to Number
-    const serializedData = JSON.stringify(frameDesignValue, bigIntToString);
-
-    // Parse the serialized data back to an object (optional step)
-    const frameDesign = JSON.parse(serializedData);
-
-    if (!frameDesign) {
-      throw new Error("Frame Design not found");
-    }
-
-    return json(
-      { frameDesign },
-      {
-        headers: {
-          "Access-Control-Allow-Origin": "*",
-        },
-      }
-    );
+    if (!frameDesign) throw error(404, "Diseño no encontrado");
+    if (!canSeeDesign(locals.user, frameDesign)) throw error(403, "No tienes permiso para ver este diseño");
+    return ok({ frameDesign });
   } catch (err) {
-    console.error(err);
-    throw error(500, `Failed to fetch Frame Design: ${(err as Error).message}`);
+    rethrow(err, "No se pudo obtener el diseño");
   }
 };
 
-export const PUT: RequestHandler = async ({ params, request }) => {
-  const frameDesignId = params.id;
-
-  if (!frameDesignId) {
-    throw error(400, "Frame Design ID not provided");
-  }
-
+/** Solo el autor (o admin). Todos los campos son opcionales; `userId` solo lo puede cambiar un admin. */
+export const PUT: RequestHandler = async ({ params, request, locals }) => {
+  const id = parseId(params.id, "Frame Design ID");
   const data = await request.formData();
-  const fileValue = data.get("file") as File | null;
-  const nameValue = data.get("name");
-  const frameTypeIdValue = data.get("typeId");
-  const userIdValue = data.get("userId");
-  const isPublicValue = data.get("isPublic");
-  const createdAtValue = data.get("createdAt");
 
   try {
-    // Fetch the existing frame design by ID
-    const existingFrameDesign = await prisma.frame_designs.findUnique({
-      where: {
-        id: BigInt(frameDesignId),
-      },
-    });
+    const existing = await prisma.frame_designs.findUnique({ where: { id } });
+    if (!existing) throw error(404, "Diseño no encontrado");
+    const user = requireOwner(locals, existing.createdBy);
 
-    if (!existingFrameDesign) {
-      throw error(404, "Frame Design not found");
+    const typeId = parseOptionalId(data.get("typeId"), "typeId");
+    if (typeId !== undefined) {
+      const type = await prisma.frame_types.findUnique({ where: { id: typeId } });
+      if (!type) throw error(400, "typeId no existe");
     }
 
-    let downloadURL = existingFrameDesign.url;
-
-    // Handle file upload if a new file is provided
-    if (fileValue) {
-      const storageRef = ref(storage, `frame_designs/${fileValue.name}`);
-      const snapshot = await uploadBytes(storageRef, fileValue);
-      downloadURL = await getDownloadURL(snapshot.ref);
+    const createdBy = parseOptionalId(data.get("userId"), "userId");
+    if (createdBy !== undefined && createdBy !== existing.createdBy) {
+      if (!user.isAdmin) throw error(403, "Solo un admin puede cambiar el autor");
+      await assertUserExists(createdBy, "userId");
     }
 
-    // Handle name, frameTypeId, and userId, using existing values if not provided
-    const name = nameValue ? (nameValue as string) : existingFrameDesign.name;
+    const file = getFile(data.get("file"));
+    const url = file ? await uploadImage("frame_designs", file) : undefined;
 
-    const frameTypeId =
-      frameTypeIdValue !== null && frameTypeIdValue !== undefined
-        ? BigInt(frameTypeIdValue as string)
-        : existingFrameDesign.typeId;
-
-    // Ensure userId is a number or fallback to existing value
-    const userId =
-      userIdValue !== null && userIdValue !== undefined
-        ? BigInt(userIdValue as string)
-        : existingFrameDesign.createdBy;
-
-    // Parse createdAt
-    let createdAt: Date | undefined;
-
-    if (createdAtValue !== null && createdAtValue !== undefined) {
-      const parsedCreatedAt = new Date(parseInt(createdAtValue as string));
-      if (isNaN(parsedCreatedAt.getTime())) {
-        throw error(400, "Invalid createdAt");
-      }
-      createdAt = parsedCreatedAt;
-    } else {
-      createdAt = existingFrameDesign.createdAt;
-    }
-
-    const isPublic =
-      isPublicValue !== null && isPublicValue !== undefined
-        ? parseBoolean(isPublicValue)
-        : existingFrameDesign.isPublic;
-
-    // Update the frame design in the database
-    const updatedFrameDesignValue = await prisma.frame_designs.update({
-      where: {
-        id: BigInt(frameDesignId),
-      },
+    const frameDesign = await prisma.frame_designs.update({
+      where: { id },
       data: {
-        url: downloadURL,
-        name: name,
-        typeId: frameTypeId,
-        createdBy: userId,
-        createdAt: createdAt,
-        isPublic: isPublic,
+        url,
+        name: optionalString(data.get("name")),
+        typeId,
+        createdBy,
+        isPublic: parseBooleanField(data.get("isPublic"), "isPublic"),
+        createdAt: parseCreatedAt(data.get("createdAt")),
       },
+      include: designInclude,
     });
 
-    // Serialize with the custom replacer to convert BigInt to Number
-    const serializedData = JSON.stringify(
-      updatedFrameDesignValue,
-      bigIntToString
-    );
-
-    // Parse the serialized data back to an object (optional step)
-    const updatedFrameDesign = JSON.parse(serializedData);
-
-    return json(
-      {
-        message: "Frame Design updated successfully",
-        frameDesign: updatedFrameDesign,
-      },
-      {
-        headers: {
-          "Access-Control-Allow-Origin": "*",
-        },
-      }
-    );
+    return ok({ message: "Diseño actualizado", frameDesign });
   } catch (err) {
-    console.error(err);
-    throw error(
-      500,
-      `Failed to update Frame Design: ${(err as Error).message}`
-    );
+    rethrow(err, "No se pudo actualizar el diseño");
   }
 };
-export const DELETE: RequestHandler = async ({ params }) => {
-  const frameDesignId = params.id;
 
-  if (!frameDesignId) {
-    throw error(400, "Frame Design ID not provided");
-  }
+/** Solo el autor (o admin). Falla con 409 si alguna carta usa este diseño. */
+export const DELETE: RequestHandler = async ({ params, locals }) => {
+  const id = parseId(params.id, "Frame Design ID");
 
   try {
-    // Check if the Frame Design exists
-    const existingFrameDesign = await prisma.frame_designs.findUnique({
-      where: {
-        id: BigInt(frameDesignId),
-      },
+    const existing = await prisma.frame_designs.findUnique({
+      where: { id },
+      select: { createdBy: true },
     });
+    if (!existing) throw error(404, "Diseño no encontrado");
+    requireOwner(locals, existing.createdBy);
 
-    if (!existingFrameDesign) {
-      throw new Error("Frame Design not found");
-    }
-    // Delete the user
-    await prisma.frame_designs.delete({
-      where: {
-        id: BigInt(frameDesignId),
-      },
-    });
-
-    return json(
-      { message: `Frame Design with ID ${frameDesignId} deleted successfully` },
-      {
-        headers: {
-          "Access-Control-Allow-Origin": "*",
-        },
-      }
-    );
+    await prisma.frame_designs.delete({ where: { id } });
+    return ok({ message: `Diseño ${id} eliminado` });
   } catch (err) {
-    console.error(err);
-    throw error(
-      500,
-      `Failed to delete Frame Design: ${(err as Error).message}`
-    );
+    if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2003") {
+      throw error(409, "No se puede borrar: hay cartas que usan este diseño");
+    }
+    rethrow(err, "No se pudo eliminar el diseño");
   }
 };

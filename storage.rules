@@ -1,8 +1,8 @@
 rules_version = '2';
 
-// Craft rules based on data in your Firestore database
-// allow write: if firestore.get(
-//    /databases/(default)/documents/users/$(request.auth.uid)).data.isAdmin;
+// Nadie accede a Storage directamente desde el navegador.
+// - Las subidas las hace el servidor con el Firebase Admin SDK, que no pasa por estas reglas.
+// - Las imágenes se muestran con su URL de descarga (?alt=media&token=...), que tampoco depende de ellas.
 service firebase.storage {
   match /b/{bucket}/o {
     match /{allPaths=**} {

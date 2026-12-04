@@ -1,147 +1,70 @@
-import { error, json } from "@sveltejs/kit";
-import { ref, uploadBytes, getDownloadURL } from "firebase/storage";
+import { error } from "@sveltejs/kit";
 import type { RequestHandler } from "./$types";
 import prisma from "$lib/prisma";
-import { bigIntToString } from "$utils/bigIntToString";
-import { parseBoolean } from "$utils/parseBoolean";
-import { storage } from "$lib/firebase/firebase";
+import {
+  getFile,
+  ok,
+  optionalString,
+  parseBooleanField,
+  parseCreatedAt,
+  parseOptionalId,
+  rethrow,
+} from "$lib/server/http";
+import { designInclude, requireUser, visibleDesignWhere } from "$lib/server/permissions";
+import { resolveCreator } from "$lib/server/frames";
+import { uploadImage } from "$lib/server/storage";
 
-export const GET: RequestHandler = async () => {
+/** Diseños visibles para quien pregunta: públicos + los suyos (todos si es admin). */
+export const GET: RequestHandler = async ({ locals }) => {
   try {
-    const framesDesignsValue = await prisma.frame_designs.findMany({
-      include: {
-        frames_finalized: true,
-        frame_types: true,
-        user: true,
-      },
+    const frameDesigns = await prisma.frame_designs.findMany({
+      where: visibleDesignWhere(locals.user),
+      include: designInclude,
+      orderBy: { createdAt: "desc" },
     });
-
-    // Serialize with the custom replacer to convert BigInt to Number
-    const serializedData = JSON.stringify(framesDesignsValue, bigIntToString);
-
-    // Parse the serialized data back to an object (optional step)
-    const frameDesigns = JSON.parse(serializedData);
-
-    return json(
-      { frameDesigns },
-      {
-        headers: {
-          "Access-Control-Allow-Origin": "*",
-        },
-      }
-    );
+    return ok({ frameDesigns });
   } catch (err) {
-    console.error(err);
-    throw error(
-      500,
-      `Failed to retrieve frame_designs records: ${(err as Error).message}`
-    );
+    rethrow(err, "No se pudieron obtener los diseños");
   }
 };
 
-export const POST: RequestHandler = async ({ request }) => {
+/**
+ * Crea un diseño. Requiere sesión.
+ * form-data: file*, typeId*, isPublic*, name, createdAt (ms), userId (solo admin, para crear a nombre de otro)
+ */
+export const POST: RequestHandler = async ({ request, locals }) => {
+  const user = requireUser(locals);
   const data = await request.formData();
-  const file = data.get("file") as File;
-  const nameValue = data.get("name");
-  const typeIdValue = data.get("typeId");
-  const userIdValue = data.get("userId");
-  const isPublicValue = data.get("isPublic");
-  const createdAtValue = data.get("createdAt");
 
-  if (!file) {
-    throw error(400, "File not provided");
-  }
+  const file = getFile(data.get("file"));
+  const typeId = parseOptionalId(data.get("typeId"), "typeId");
+  const isPublic = parseBooleanField(data.get("isPublic"), "isPublic");
+  const createdBy = resolveCreator(user, parseOptionalId(data.get("userId"), "userId"));
 
-  if (!typeIdValue) {
-    throw error(400, "typeId not provided");
-  }
-
-  if (!userIdValue) {
-    throw error(400, "userId not provided");
-  }
-
-  if (!isPublicValue) {
-    throw error(400, "isPublic not provided");
-  }
-
-  // Parse createdAt
-  let createdAt: Date | undefined;
-  let isPublic: boolean | undefined;
-
-  if (createdAtValue !== null && createdAtValue !== undefined) {
-    // Attempt to parse createdAtValue as a date
-    const parsedCreatedAt = new Date(parseInt(createdAtValue as string));
-    if (isNaN(parsedCreatedAt.getTime())) {
-      throw error(400, "Invalid createdAt");
-    }
-    createdAt = parsedCreatedAt;
-  } else {
-    // Default to current date/time if createdAtValue is not provided
-    createdAt = new Date();
-  }
-
-  isPublic = parseBoolean(isPublicValue);
-
-  const name = nameValue as string;
-  let typeId: bigint;
-  let userId: bigint;
+  if (!file) throw error(400, "file es obligatorio");
+  if (typeId === undefined) throw error(400, "typeId es obligatorio");
+  if (isPublic === undefined) throw error(400, "isPublic es obligatorio");
 
   try {
-    typeId = BigInt(typeIdValue as string);
-    // You can now use designId as a BigInt
-    console.log(typeId);
-  } catch (e) {
-    throw error(500, `typeId must be a valid number: ${(e as Error).message}`);
-  }
+    const type = await prisma.frame_types.findUnique({ where: { id: typeId } });
+    if (!type) throw error(400, "typeId no existe");
 
-  try {
-    userId = BigInt(userIdValue as string);
-    // You can now use designId as a BigInt
-    console.log(userId);
-  } catch (e) {
-    throw error(500, `userId must be a valid number: ${(e as Error).message}`);
-  }
+    const url = await uploadImage("frame_designs", file);
 
-  const storageRef = ref(storage, `frame_designs/${file.name}`);
-
-  try {
-    const snapshot = await uploadBytes(storageRef, file);
-    const downloadURL = await getDownloadURL(snapshot.ref);
-
-    const frameDesignValue = await prisma.frame_designs.create({
+    const frameDesign = await prisma.frame_designs.create({
       data: {
-        url: downloadURL,
-        name: name,
-        typeId: typeId,
-        createdBy: userId,
-        isPublic: isPublic,
-        createdAt: createdAt,
+        url,
+        name: optionalString(data.get("name")),
+        typeId,
+        createdBy,
+        isPublic,
+        createdAt: parseCreatedAt(data.get("createdAt")),
       },
-      include: {
-        frame_types: true,
-      },
+      include: designInclude,
     });
 
-    // Serialize with the custom replacer to convert BigInt to Number
-    const serializedData = JSON.stringify(frameDesignValue, bigIntToString);
-
-    // Parse the serialized data back to an object (optional step)
-    const frameDesign = JSON.parse(serializedData);
-
-    return json(
-      {
-        frameDesign: frameDesign,
-        message: "Frame design uploaded with the url:",
-        url: downloadURL,
-      },
-      {
-        headers: {
-          "Access-Control-Allow-Origin": "*",
-        },
-      }
-    );
+    return ok({ frameDesign, message: "Diseño creado", url });
   } catch (err) {
-    console.error(err);
-    throw error(500, `Upload failed: ${(err as Error).message}`);
+    rethrow(err, "No se pudo crear el diseño");
   }
 };

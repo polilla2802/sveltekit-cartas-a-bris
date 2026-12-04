@@ -2,13 +2,13 @@
 
 Web para crear y compartir **cartas personalizadas**: imágenes hechas sobre un diseño, dirigidas a una persona y, opcionalmente, con una canción de Spotify. Las cartas y los diseños pueden ser públicos (aparecen en la galería) o privados (solo los ven el autor y el destinatario).
 
-**Stack:** SvelteKit 2 · Svelte 4 · TypeScript · Tailwind · Prisma + CockroachDB · Firebase (Auth, Storage, Hosting)
+**Stack:** SvelteKit 2 · Svelte 4 · TypeScript · Tailwind · Prisma + CockroachDB · Firebase (Auth, Storage) · Vercel
 
 📖 La documentación técnica completa (arquitectura, modelo de datos, permisos, API y despliegue) está en **[DOCUMENTACION.md](DOCUMENTACION.md)**.
 
 ## Puesta en marcha
 
-Requisitos: Node 20+ y acceso a los proyectos de Firebase y a la base de datos.
+Requisitos: Node 22 (la versión de Vercel) y acceso a los proyectos de Firebase y a la base de datos.
 
 ```bash
 npm install
@@ -33,8 +33,7 @@ VITE_FIREBASE_STORAGE_BUCKET=
 VITE_FIREBASE_MESSAGING_SENDER_ID=
 VITE_FIREBASE_APP_ID=
 
-# Firebase Admin SDK (servidor). Necesario en local para subir imágenes;
-# en Cloud Functions se usan las credenciales del entorno.
+# Firebase Admin SDK (servidor). Necesario para subir imágenes, en local y en Vercel.
 FIREBASE_ADMIN_CLIENT_EMAIL=
 FIREBASE_ADMIN_PRIVATE_KEY="-----BEGIN PRIVATE KEY-----\n...\n-----END PRIVATE KEY-----\n"
 
@@ -71,11 +70,10 @@ Todos los endpoints y sus permisos están en [DOCUMENTACION.md § 7](DOCUMENTACI
 
 ## Despliegue
 
-Firebase Hosting con soporte de frameworks (SSR en Cloud Functions):
+**Vercel**, con `@sveltejs/adapter-vercel` y runtime `nodejs22.x` (ver `svelte.config.js`). Cada push a `main` despliega producción. Las variables de entorno se configuran en *Settings → Environment Variables* del proyecto en Vercel.
 
-```bash
-firebase use prod   # o dev
-firebase deploy
-```
+Si cambias la versión de Node en Vercel, cambia también `runtime` en `svelte.config.js`.
+
+Las reglas de Storage se publican con `firebase deploy --only storage`.
 
 Se trabaja en la rama `dev` y se integra en `main`.

@@ -21,12 +21,12 @@ Cada diseño y cada carta puede ser **pública** (aparece en las galerías) o **
 
 | Capa | Tecnología |
 |---|---|
-| Framework | **SvelteKit 2** + **Svelte 4** (TypeScript), con `@sveltejs/adapter-auto` |
+| Framework | **SvelteKit 2** + **Svelte 4** (TypeScript), con `@sveltejs/adapter-vercel` (runtime `nodejs22.x`) |
 | Estilos | **Tailwind CSS 3** + CSS en cada componente + fuentes locales en `static/fonts` |
 | Base de datos | **CockroachDB** (compatible con Postgres) vía **Prisma 5** |
 | Autenticación | **Firebase Auth** en el navegador (email/password y Google) + **Firebase Admin SDK** en el servidor para verificar el token |
 | Almacenamiento de imágenes | **Firebase Storage** (`frame_designs/` y `frames_finalized/`); las subidas las hace el servidor con el Admin SDK |
-| Hosting | **Firebase Hosting** con soporte de frameworks (SSR en Cloud Functions, `us-central1`) |
+| Hosting | **Vercel** (SSR en funciones serverless con Node 22) |
 | Servicios externos | `api.qrserver.com` (genera las imágenes QR), Spotify embed (reproductor) |
 | Iconos | `@iconify/svelte` |
 
@@ -159,7 +159,7 @@ El servidor sabe quién hace cada petición gracias al **ID token** de Firebase:
 | Páginas renderizadas en el servidor (SSR) | Cookie `__session` | **Solo lecturas** (GET) |
 
 - [hooks.server.ts](src/hooks.server.ts) llama a `getSessionUser()` ([src/lib/server/session.ts](src/lib/server/session.ts)) en cada petición. Esta función verifica el token con el Admin SDK, busca el usuario en la BD y deja el resultado en `locals.user`: `{ uid, email, name, id, isAdmin }`. `id` es `null` si la cuenta de Firebase todavía no tiene perfil en la BD.
-- La cookie se llama `__session` porque **Firebase Hosting borra cualquier otra cookie** antes de llegar al SSR.
+- La cookie se llama `__session` por compatibilidad con Firebase Hosting, que borra cualquier otra cookie antes de llegar al SSR. En Vercel el nombre da igual.
 - La cookie solo se acepta en peticiones de lectura. Así una web ajena no puede aprovecharla para escribir (CSRF).
 
 En el navegador, [src/lib/firebase/session.ts](src/lib/firebase/session.ts):
@@ -370,7 +370,7 @@ Hay dos archivos de entorno, ignorados por git: `.env.development` y `.env.produ
 | `DATABASE_URL` | Conexión a CockroachDB (Prisma) |
 | `VITE_PORT` | Puerto del servidor de desarrollo y de `preview` (por defecto 5173) |
 | `VITE_FIREBASE_API_KEY`, `VITE_FIREBASE_AUTH_DOMAIN`, `VITE_FIREBASE_PROJECT_ID`, `VITE_FIREBASE_STORAGE_BUCKET`, `VITE_FIREBASE_MESSAGING_SENDER_ID`, `VITE_FIREBASE_APP_ID` | Configuración de Firebase. Se inyectan con `define` en [vite.config.ts](vite.config.ts). El servidor también usa `PROJECT_ID` y `STORAGE_BUCKET` |
-| `FIREBASE_ADMIN_CLIENT_EMAIL`, `FIREBASE_ADMIN_PRIVATE_KEY` | **Nuevas.** Cuenta de servicio del Admin SDK. **Necesarias en local para subir imágenes.** En Cloud Functions se pueden omitir: se usan las credenciales del entorno. La clave va en una línea con `\n` escapados |
+| `FIREBASE_ADMIN_CLIENT_EMAIL`, `FIREBASE_ADMIN_PRIVATE_KEY` | **Nuevas.** Cuenta de servicio del Admin SDK. **Necesarias para subir imágenes, en local y en Vercel** (Vercel no tiene credenciales de Google por defecto). La clave va en una línea con `\n` escapados |
 | `ADMIN_UIDS` | **Nueva, opcional.** Uids de Firebase separados por comas con permisos de admin (tipos de diseño, borrados globales, crear a nombre de otro) |
 | `APP_ENV` | Definida, pero no se usa en el código |
 | `VITE_MEASUREMENT_ID` | Solo en producción; no se usa (Analytics no está inicializado) |
@@ -422,16 +422,12 @@ Flujo típico para cambiar el esquema:
 
 ## 10. Despliegue
 
-- **Firebase Hosting** con *frameworks backend* ([firebase.json](firebase.json)): sitio `cartas-a-brisa`, SSR en una Cloud Function en `us-central1` con `maxInstances: 1`.
-- No hay CI. El despliegue es manual:
-  ```bash
-  firebase use prod        # o dev
-  firebase deploy
-  ```
-  (Requiere el experimento de web frameworks: `firebase experiments:enable webframeworks`.)
-- Las variables nuevas (`ADMIN_UIDS` y, si hace falta, las del Admin SDK) deben llegar al entorno de la Cloud Function por la misma vía que `DATABASE_URL`.
-- Si la cuenta de servicio de la función no tiene permisos sobre Storage, asígnale el rol *Storage Object Admin* (o usa las variables `FIREBASE_ADMIN_*`).
-- `firebase deploy` también publica [storage.rules](storage.rules), que bloquean todo acceso directo. Es lo esperado: las subidas las hace el servidor.
+- **Vercel**, con [`@sveltejs/adapter-vercel`](svelte.config.js) y runtime `nodejs22.x`. La versión de Node del proyecto en Vercel debe ser **22.x**: si la cambias, cambia también `runtime` en `svelte.config.js`.
+  - Antes se usaba `adapter-auto`, que instala `adapter-vercel@4` en cada build. Esa versión solo admite Node 18 y 20, por eso el build fallaba con Node 22 (`Unsupported Node.js version`).
+- Cada push a `main` despliega producción. El build ejecuta `npm run build` (`prisma generate` + `vite build`).
+- Prisma genera también el motor `rhel-openssl-3.0.x` (`binaryTargets` en [schema.prisma](prisma/schema.prisma)), que es el que usan las funciones de Vercel.
+- **Variables de entorno** en Vercel (*Settings → Environment Variables*): las de la [sección 8](#8-entornos-y-variables). Las `VITE_FIREBASE_*` hacen falta durante el build. `FIREBASE_ADMIN_CLIENT_EMAIL` y `FIREBASE_ADMIN_PRIVATE_KEY` son obligatorias para subir imágenes: Vercel no tiene credenciales de Google.
+- [firebase.json](firebase.json) y [.firebaserc](.firebaserc) se siguen usando para Storage: `firebase deploy --only storage` publica [storage.rules](storage.rules), que bloquean todo acceso directo. Es lo esperado: las subidas las hace el servidor.
 - Convención de versiones: commits "Build X.Y.Z+N" que actualizan `version` en `package.json`.
 - Ramas: se trabaja en `dev` y se integra en `main`.
 - Dominio de producción referenciado en las meta etiquetas: `https://www.cartasabris.com`.

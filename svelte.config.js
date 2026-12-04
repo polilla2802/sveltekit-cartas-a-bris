@@ -1,10 +1,11 @@
-import adapter from "@sveltejs/adapter-auto";
+import adapter from "@sveltejs/adapter-vercel";
 import { vitePreprocess } from "@sveltejs/vite-plugin-svelte";
 
 /** @type {import('@sveltejs/kit').Config} */
 const config = {
   kit: {
-    adapter: adapter(),
+    // Vercel con Node 22 (debe coincidir con la versión de Node del proyecto en Vercel).
+    adapter: adapter({ runtime: "nodejs22.x" }),
     csrf: {
       // Desactivado para poder subir cartas/diseños con multipart/form-data desde Postman o curl
       // (no envían cabecera Origin y SvelteKit las rechazaría).

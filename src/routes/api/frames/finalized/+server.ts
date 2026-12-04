@@ -17,6 +17,7 @@ import {
 import {
   assertUsableDesign,
   assertUserExists,
+  parseEditorState,
   parseSpotifyTrackId,
   resolveCreator,
   resolveImage,
@@ -41,7 +42,8 @@ export const GET: RequestHandler = async ({ locals }) => {
  * Crea una carta. Requiere sesión.
  * form-data: file* o url*, (url: imagen de otra web, que se copia a Storage, o de nuestro Storage),
  *            name*, designId*, createdForId*, isPublic*, trackId (id o enlace de Spotify),
- *            createdAt (ms), userId (solo admin, para crear a nombre de otro)
+ *            createdAt (ms), userId (solo admin, para crear a nombre de otro),
+ *            editorState (JSON del editor, para poder volver a editarla; ver parseEditorState)
  */
 export const POST: RequestHandler = async ({ request, locals }) => {
   const user = requireUser(locals);
@@ -64,6 +66,7 @@ export const POST: RequestHandler = async ({ request, locals }) => {
   if (designId === undefined) throw error(400, "designId es obligatorio");
   if (createdFor === undefined) throw error(400, "createdForId es obligatorio");
   if (isPublic === undefined) throw error(400, "isPublic es obligatorio");
+  const editorState = parseEditorState(data.get("editorState"));
 
   try {
     await assertUsableDesign(user, designId);
@@ -86,6 +89,7 @@ export const POST: RequestHandler = async ({ request, locals }) => {
           createdFor,
           isPublic,
           createdAt: parseCreatedAt(data.get("createdAt")),
+          editorState,
         },
         include: finalizedInclude,
       }),

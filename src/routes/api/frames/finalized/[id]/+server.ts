@@ -1,4 +1,5 @@
 import { error } from "@sveltejs/kit";
+import { Prisma } from "#lib/server/generated/prisma/client.ts";
 import type { RequestHandler } from "./$types";
 import prisma from "#lib/prisma.ts";
 import {
@@ -21,6 +22,7 @@ import { readShareToken } from "#lib/server/sharing.ts";
 import {
   assertUsableDesign,
   assertUserExists,
+  parseEditorState,
   parseSpotifyTrackId,
   resolveImage,
 } from "#lib/server/frames.ts";
@@ -29,7 +31,7 @@ import { deleteUnusedImages, saveWithImage } from "#lib/server/storage.ts";
 /**
  * 200 si es pública, si trae el token del enlace secreto (`?k=`) o si el usuario es autor, destinatario
  * o alguien con quien se compartió; 403 si no; 404 si no existe.
- * `shareToken` solo se devuelve al autor (o a un admin).
+ * `shareToken` y `hasEditorState` solo se devuelven al autor (o a un admin).
  */
 export const GET: RequestHandler = async ({ params, locals, url }) => {
   const id = parseId(params.id, "Frame Finalized ID");
@@ -45,10 +47,16 @@ export const GET: RequestHandler = async ({ params, locals, url }) => {
       throw error(403, "No tienes permiso para ver esta carta");
     }
     const { shareToken, shares: _shares, ...frameFinalized } = frame;
+    if (!isOwnerOrAdmin(locals.user, frame.createdBy))
+      return ok({ frameFinalized });
+
+    // Al autor también se le dice si la carta se puede volver a abrir en el editor.
+    const hasEditorState =
+      (await prisma.frames_finalized.count({
+        where: { id, NOT: { editorState: { equals: Prisma.AnyNull } } },
+      })) > 0;
     return ok({
-      frameFinalized: isOwnerOrAdmin(locals.user, frame.createdBy)
-        ? { ...frameFinalized, shareToken }
-        : frameFinalized,
+      frameFinalized: { ...frameFinalized, shareToken, hasEditorState },
     });
   } catch (err) {
     rethrow(err, "No se pudo obtener la carta");
@@ -59,6 +67,7 @@ export const GET: RequestHandler = async ({ params, locals, url }) => {
  * Solo el autor (o admin). Todos los campos son opcionales; `userId` solo lo puede cambiar un admin.
  * La imagen se cambia subiendo `file` o indicando `url` (https; si es de otra web se guarda una copia), no las dos cosas.
  * Si cambia, la imagen anterior se borra de Storage cuando ya no la usa nadie.
+ * `editorState`: estado del editor (vacío para borrarlo). Si cambia la imagen y no se envía, se borra.
  */
 export const PUT: RequestHandler = async ({ params, request, locals }) => {
   const id = parseId(params.id, "Frame Finalized ID");
@@ -91,7 +100,14 @@ export const PUT: RequestHandler = async ({ params, request, locals }) => {
     }
 
     const trackId = parseSpotifyTrackId(data.get("trackId"));
+    // Se valida antes de importar la imagen, para no dejar archivos huérfanos si falla.
+    const sentEditorState = parseEditorState(data.get("editorState"));
     const image = await resolveImage(data, "frames_finalized");
+    // Imagen nueva sin estado del editor (subida o URL): la carta ya no corresponde al estado guardado.
+    const editorState =
+      image && image.url !== existing.url && sentEditorState === undefined
+        ? Prisma.DbNull
+        : sentEditorState;
 
     const frameFinalized = await saveWithImage(image, () =>
       prisma.frames_finalized.update({
@@ -105,6 +121,7 @@ export const PUT: RequestHandler = async ({ params, request, locals }) => {
           createdFor,
           isPublic: parseBooleanField(data.get("isPublic"), "isPublic"),
           createdAt: parseCreatedAt(data.get("createdAt")),
+          editorState,
         },
         include: finalizedInclude,
       }),

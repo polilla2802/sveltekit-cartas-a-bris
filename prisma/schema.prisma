@@ -52,6 +52,9 @@ model frames_finalized {
   isPublic      Boolean?       @default(false) // New field
   /// Enlace secreto: quien tenga /finalizado/<id>?k=<shareToken> la ve aunque sea privada. null = sin enlace.
   shareToken    String?        @unique @db.String(64)
+  /// Estado del editor (fondo + objetos de Fabric.js) para volver a editar la carta. null si se subió
+  /// una imagen ya hecha o si se cambió la imagen fuera del editor.
+  editorState   Json?
   shares        frame_shares[]
   frame_designs frame_designs  @relation(fields: [designId], references: [id], onUpdate: Restrict, map: "fk_frames_finalized_design") // Updated relation field and mapping with unique name
   userCreator   user?          @relation("CreatedByUser", fields: [createdBy], references: [id], map: "fk_frames_finalized_user") // Renamed map attribute and added relation name

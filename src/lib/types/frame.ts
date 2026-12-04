@@ -14,6 +14,8 @@ export interface FrameFinalized {
   isPublic: boolean | null;
   /** Token del enlace secreto. Solo llega al autor (o a un admin) en GET /api/frames/finalized/:id. */
   shareToken?: string | null;
+  /** Solo para el autor: la carta se hizo con el editor y se puede volver a abrir en él. */
+  hasEditorState?: boolean;
   userCreator: PublicUser | null;
   userFor: PublicUser | null;
   frame_designs: Pick<FrameDesign, "id" | "name" | "url" | "isPublic"> | null;

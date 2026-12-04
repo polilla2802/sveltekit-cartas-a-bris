@@ -1,4 +1,5 @@
 import { error } from "@sveltejs/kit";
+import { Prisma } from "#lib/server/generated/prisma/client.ts";
 import prisma from "#lib/prisma.ts";
 import { canSeeDesign, type RegisteredUser } from "./permissions";
 import { getFile } from "./http";
@@ -152,4 +153,76 @@ export function parseImageSource(
     throw error(400, "sourceCredit no puede tener más de 255 caracteres");
 
   return { sourceUrl: parsed.href, sourceCredit: sourceCredit || null };
+}
+
+/** Máximo del estado del editor: con las imágenes propias (data URL) puede pesar bastante. */
+const MAX_EDITOR_STATE_CHARS = 1_500_000;
+const EDITOR_OBJECT_TYPES = new Set([
+  "itext",
+  "i-text",
+  "text",
+  "textbox",
+  "image",
+]);
+const DATA_IMAGE_URL =
+  /^data:image\/(png|jpeg|webp|gif);base64,[A-Za-z0-9+/=]+$/;
+
+/**
+ * Estado del editor de cartas (campo `editorState`, JSON) para poder volver a editar la carta:
+ * `{ version: 1, width, height, objects: [...] }` con los objetos de Fabric.js (textos, pegatinas
+ * e imágenes propias). Solo se aceptan esos tipos, y las imágenes solo como data URL: al volver a
+ * abrirlo, el navegador no pide nada a otras webs.
+ *
+ * Devuelve `undefined` si no se envía, `Prisma.DbNull` si se envía vacío (borrar) y el JSON si es válido.
+ */
+export function parseEditorState(
+  value: FormDataEntryValue | null,
+): Prisma.InputJsonValue | typeof Prisma.DbNull | undefined {
+  if (value === null) return undefined;
+  const text = value.toString();
+  if (text.trim() === "") return Prisma.DbNull;
+  if (text.length > MAX_EDITOR_STATE_CHARS)
+    throw error(400, "El estado del editor es demasiado grande (máx. 1,5 MB)");
+
+  let state: unknown;
+  try {
+    state = JSON.parse(text);
+  } catch {
+    throw error(400, "editorState no es un JSON válido");
+  }
+  const invalid = (reason: string) =>
+    error(400, `editorState no es válido: ${reason}`);
+  if (typeof state !== "object" || state === null || Array.isArray(state))
+    throw invalid("debe ser un objeto");
+  const { version, width, height, objects } = state as Record<string, unknown>;
+  if (version !== 1) throw invalid("version debe ser 1");
+  for (const [label, size] of [
+    ["width", width],
+    ["height", height],
+  ] as const) {
+    if (typeof size !== "number" || !(size > 0 && size <= 4000))
+      throw invalid(`${label} debe ser un número entre 1 y 4000`);
+  }
+  if (!Array.isArray(objects) || objects.length > 300)
+    throw invalid("objects debe ser una lista de como mucho 300 objetos");
+  for (const object of objects) {
+    if (typeof object !== "object" || object === null || Array.isArray(object))
+      throw invalid("cada objeto debe ser un objeto");
+    const { type, src } = object as Record<string, unknown>;
+    if (
+      typeof type !== "string" ||
+      !EDITOR_OBJECT_TYPES.has(type.toLowerCase())
+    )
+      throw invalid(
+        `tipo de objeto no permitido (${String(type).slice(0, 30)})`,
+      );
+    if (
+      type.toLowerCase() === "image" &&
+      (typeof src !== "string" || !DATA_IMAGE_URL.test(src))
+    )
+      throw invalid(
+        "las imágenes deben ir como data URL (PNG, JPEG, WebP o GIF)",
+      );
+  }
+  return { version, width, height, objects } as Prisma.InputJsonValue;
 }

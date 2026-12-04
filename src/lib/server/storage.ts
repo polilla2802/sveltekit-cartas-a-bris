@@ -19,7 +19,10 @@ export interface ResolvedImage {
  * El nombre lleva un UUID delante para que dos archivos con el mismo nombre no se sobrescriban.
  * El Admin SDK no pasa por storage.rules, así que las reglas pueden seguir bloqueando todo acceso directo.
  */
-export async function uploadImage(folder: ImageFolder, file: File): Promise<string> {
+export async function uploadImage(
+  folder: ImageFolder,
+  file: File,
+): Promise<string> {
   if (!file.type.startsWith("image/")) {
     throw error(400, "El archivo debe ser una imagen");
   }
@@ -52,7 +55,7 @@ export async function uploadImage(folder: ImageFolder, file: File): Promise<stri
  */
 export function storagePathFromUrl(
   url: string | null | undefined,
-  bucketName: string = adminStorage.bucket().name
+  bucketName: string = adminStorage.bucket().name,
 ): string | null {
   if (!url) return null;
 
@@ -62,7 +65,8 @@ export function storagePathFromUrl(
   } catch {
     return null;
   }
-  if (parsed.protocol !== "https:" || parsed.hostname !== DOWNLOAD_HOST) return null;
+  if (parsed.protocol !== "https:" || parsed.hostname !== DOWNLOAD_HOST)
+    return null;
 
   const match = parsed.pathname.match(/^\/v0\/b\/([^/]+)\/o\/([^/]+)$/);
   if (!match || match[1] !== bucketName) return null;
@@ -92,7 +96,9 @@ export async function isImageInUse(url: string): Promise<boolean> {
  * Hay que llamarla después de guardar el cambio en la BD. Nunca lanza: si algo falla queda en el log,
  * y `npm run storage:clean:dev` (o `:prod`) encontrará el archivo como huérfano.
  */
-export async function deleteUnusedImages(urls: Array<string | null | undefined>): Promise<void> {
+export async function deleteUnusedImages(
+  urls: Array<string | null | undefined>,
+): Promise<void> {
   const unique = new Map<string, string>(); // ruta en el bucket → URL
   for (const url of urls) {
     const path = storagePathFromUrl(url);
@@ -107,7 +113,7 @@ export async function deleteUnusedImages(urls: Array<string | null | undefined>)
       } catch (err) {
         console.error(`No se pudo borrar la imagen ${path} de Storage`, err);
       }
-    })
+    }),
   );
 }
 
@@ -117,7 +123,7 @@ export async function deleteUnusedImages(urls: Array<string | null | undefined>)
  */
 export async function saveWithImage<T>(
   image: ResolvedImage | undefined,
-  save: () => Promise<T>
+  save: () => Promise<T>,
 ): Promise<T> {
   try {
     return await save();

@@ -18,7 +18,7 @@ export interface RegistrationProfile {
  */
 export async function registerAppUser(
   profile: RegistrationProfile = {},
-  rollback = true
+  rollback = true,
 ): Promise<void> {
   const formData = new FormData();
   for (const [key, value] of Object.entries(profile)) {
@@ -27,7 +27,10 @@ export async function registerAppUser(
     }
   }
 
-  const response = await apiFetch("/api/users", { method: "POST", body: formData });
+  const response = await apiFetch("/api/users", {
+    method: "POST",
+    body: formData,
+  });
   if (!response.ok) {
     const message = await readApiError(response);
     if (rollback) await deleteCurrentUser().catch((e) => console.error(e));
@@ -40,7 +43,10 @@ export async function registerAppUser(
  * También repara cuentas antiguas cuyo registro en la BD falló.
  * Solo se borra la cuenta de Firebase si era nueva.
  */
-export async function ensureAppUser(user: FirebaseUser, isNewUser: boolean): Promise<void> {
+export async function ensureAppUser(
+  user: FirebaseUser,
+  isNewUser: boolean,
+): Promise<void> {
   const existing = await getUserByUid(user.uid);
   if (existing) return;
   await registerAppUser({}, isNewUser);

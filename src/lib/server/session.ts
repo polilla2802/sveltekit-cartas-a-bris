@@ -31,11 +31,13 @@ function adminUids(): Set<string> {
     (process.env.ADMIN_UIDS ?? "")
       .split(",")
       .map((uid) => uid.trim())
-      .filter(Boolean)
+      .filter(Boolean),
   );
 }
 
-export async function getSessionUser(event: RequestEvent): Promise<App.SessionUser | null> {
+export async function getSessionUser(
+  event: RequestEvent,
+): Promise<App.SessionUser | null> {
   const token = readToken(event);
   if (!token) return null;
 

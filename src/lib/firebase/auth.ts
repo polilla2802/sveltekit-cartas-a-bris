@@ -23,13 +23,23 @@ if (browser) {
 const googleProvider = new GoogleAuthProvider();
 
 /** Crea una cuenta nueva con email y contraseña. */
-export async function signUpWithMail(email: string, password: string): Promise<UserCredential> {
+export async function signUpWithMail(
+  email: string,
+  password: string,
+): Promise<UserCredential> {
   return createUserWithEmailAndPassword(auth, email, password);
 }
 
 /** Inicia sesión con email y contraseña. */
-export async function logInUserWithMail(email: string, password: string): Promise<User> {
-  const userCredential = await signInWithEmailAndPassword(auth, email, password);
+export async function logInUserWithMail(
+  email: string,
+  password: string,
+): Promise<User> {
+  const userCredential = await signInWithEmailAndPassword(
+    auth,
+    email,
+    password,
+  );
   return userCredential.user;
 }
 

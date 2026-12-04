@@ -7,10 +7,13 @@ import { ok, rethrow } from "$lib/server/http";
 export const GET: RequestHandler = async ({ params, locals }) => {
   const session = locals.user;
   if (!session) throw error(401, "Inicia sesión para continuar");
-  if (session.uid !== params.uid && !session.isAdmin) throw error(403, "No tienes permiso");
+  if (session.uid !== params.uid && !session.isAdmin)
+    throw error(403, "No tienes permiso");
 
   try {
-    const user = await prisma.user.findUnique({ where: { firebaseUid: params.uid } });
+    const user = await prisma.user.findUnique({
+      where: { firebaseUid: params.uid },
+    });
     if (!user) throw error(404, "Usuario no registrado");
     return ok({ user });
   } catch (err) {

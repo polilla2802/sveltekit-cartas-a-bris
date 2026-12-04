@@ -46,7 +46,8 @@ async function main() {
     console.log(`Created frameType with id: ${frameType.id}`);
   }
 
-  for (const d of frameDesignsData as (typeof frameDesignsData[number] & Optional)[]) {
+  for (const d of frameDesignsData as ((typeof frameDesignsData)[number] &
+    Optional)[]) {
     const frameDesign = await prisma.frame_designs.create({
       data: {
         id: d.id,
@@ -62,7 +63,8 @@ async function main() {
     console.log(`Created frameDesign with id: ${frameDesign.id}`);
   }
 
-  for (const f of frameFinalizedData as (typeof frameFinalizedData[number] & Optional)[]) {
+  for (const f of frameFinalizedData as ((typeof frameFinalizedData)[number] &
+    Optional)[]) {
     const framesFinalized = await prisma.frames_finalized.create({
       data: {
         id: f.id,

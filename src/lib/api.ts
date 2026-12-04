@@ -4,7 +4,10 @@ import { auth } from "$lib/firebase/firebase";
  * fetch a la API propia añadiendo `Authorization: Bearer <ID token>` si hay sesión.
  * Las escrituras (POST/PUT/DELETE) solo aceptan el token por este header, nunca por cookie.
  */
-export async function apiFetch(input: string, init: RequestInit = {}): Promise<Response> {
+export async function apiFetch(
+  input: string,
+  init: RequestInit = {},
+): Promise<Response> {
   const headers = new Headers(init.headers);
   const token = await auth.currentUser?.getIdToken();
   if (token) headers.set("Authorization", `Bearer ${token}`);

@@ -28,7 +28,10 @@ function fail(message) {
   process.exit(1);
 }
 
-if (!apiKey) fail("Falta VITE_FIREBASE_API_KEY. Ejecuta el script con npm run token:dev o token:prod.");
+if (!apiKey)
+  fail(
+    "Falta VITE_FIREBASE_API_KEY. Ejecuta el script con npm run token:dev o token:prod.",
+  );
 if (!email || email.startsWith("--")) fail(USAGE);
 
 async function identityToolkit(endpoint, body) {
@@ -38,16 +41,23 @@ async function identityToolkit(endpoint, body) {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ ...body, returnSecureToken: true }),
-    }
+    },
   );
   const data = await response.json();
-  if (!response.ok) fail(`No se pudo iniciar sesión: ${data?.error?.message ?? response.status}`);
+  if (!response.ok)
+    fail(
+      `No se pudo iniciar sesión: ${data?.error?.message ?? response.status}`,
+    );
   return data.idToken;
 }
 
 function askHidden(question) {
   return new Promise((resolve) => {
-    const rl = createInterface({ input: process.stdin, output: process.stderr, terminal: true });
+    const rl = createInterface({
+      input: process.stdin,
+      output: process.stderr,
+      terminal: true,
+    });
     rl.question(question, (answer) => {
       rl.close();
       process.stderr.write("\n");
@@ -67,37 +77,55 @@ function askHidden(question) {
  */
 async function tokenForGoogleAccount() {
   const clientEmail = process.env.FIREBASE_ADMIN_CLIENT_EMAIL;
-  const privateKey = process.env.FIREBASE_ADMIN_PRIVATE_KEY?.replace(/\\n/g, "\n");
+  const privateKey = process.env.FIREBASE_ADMIN_PRIVATE_KEY?.replace(
+    /\\n/g,
+    "\n",
+  );
   const projectId = process.env.VITE_FIREBASE_PROJECT_ID;
   if (!clientEmail || !privateKey) {
-    fail("Faltan FIREBASE_ADMIN_CLIENT_EMAIL y FIREBASE_ADMIN_PRIVATE_KEY en el .env (cuenta de servicio).");
+    fail(
+      "Faltan FIREBASE_ADMIN_CLIENT_EMAIL y FIREBASE_ADMIN_PRIVATE_KEY en el .env (cuenta de servicio).",
+    );
   }
 
   const { initializeApp, cert } = await import("firebase-admin/app");
   const { getAuth } = await import("firebase-admin/auth");
-  const auth = getAuth(initializeApp({ credential: cert({ projectId, clientEmail, privateKey }), projectId }));
+  const auth = getAuth(
+    initializeApp({
+      credential: cert({ projectId, clientEmail, privateKey }),
+      projectId,
+    }),
+  );
 
   let user;
   try {
     user = await auth.getUserByEmail(email);
   } catch (error) {
     if (error?.code === "auth/user-not-found") {
-      fail(`No existe ninguna cuenta con ese email en el proyecto ${projectId}. Inicia sesión primero en la web de ese entorno.`);
+      fail(
+        `No existe ninguna cuenta con ese email en el proyecto ${projectId}. Inicia sesión primero en la web de ese entorno.`,
+      );
     }
     throw error;
   }
 
-  const providers = user.providerData.map((p) => p.providerId).join(", ") || "ninguno";
-  console.error(`Cuenta encontrada en ${projectId} (uid ${user.uid}, proveedores: ${providers})`);
+  const providers =
+    user.providerData.map((p) => p.providerId).join(", ") || "ninguno";
+  console.error(
+    `Cuenta encontrada en ${projectId} (uid ${user.uid}, proveedores: ${providers})`,
+  );
 
   const customToken = await auth.createCustomToken(user.uid);
   return identityToolkit("signInWithCustomToken", { token: customToken });
 }
 
 async function tokenForPasswordAccount() {
-  const password = process.env.FIREBASE_PASSWORD ?? (await askHidden("Contraseña: "));
+  const password =
+    process.env.FIREBASE_PASSWORD ?? (await askHidden("Contraseña: "));
   return identityToolkit("signInWithPassword", { email, password });
 }
 
-const idToken = googleMode ? await tokenForGoogleAccount() : await tokenForPasswordAccount();
+const idToken = googleMode
+  ? await tokenForGoogleAccount()
+  : await tokenForPasswordAccount();
 console.log(idToken);

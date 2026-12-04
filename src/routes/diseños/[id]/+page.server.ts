@@ -7,7 +7,9 @@ export const load: PageServerLoad = async ({ params, fetch, url }) => {
 
   try {
     // La API aplica los permisos con la sesión de la cookie __session (fetch la reenvía).
-    const response = await fetch(`/api/frames/designs/${encodeURIComponent(id)}`);
+    const response = await fetch(
+      `/api/frames/designs/${encodeURIComponent(id)}`,
+    );
 
     if (response.status === 403) {
       return { frameDesign: null, forbidden: true, error: null, qrCode: null };
@@ -16,7 +18,9 @@ export const load: PageServerLoad = async ({ params, fetch, url }) => {
       return { frameDesign: null, forbidden: false, error: null, qrCode: null };
     }
     if (!response.ok) {
-      throw new Error(`Failed to fetch Frame Design with id ${id} (${response.status})`);
+      throw new Error(
+        `Failed to fetch Frame Design with id ${id} (${response.status})`,
+      );
     }
 
     const { frameDesign }: { frameDesign: FrameDesign } = await response.json();

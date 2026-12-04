@@ -6,10 +6,10 @@
 
 **Cartas a Bris** es una web para crear y compartir **cartas personalizadas** (imágenes) dirigidas a una persona concreta. Hay dos conceptos principales:
 
-| Concepto en la UI | Modelo en BD | Ruta pública | Qué es |
-|---|---|---|---|
-| **Diseño** | `frame_designs` | `/diseños/[id]` | Una plantilla o fondo (imagen) con un tipo: romántico, navidad, galáctico… |
-| **Carta** | `frames_finalized` | `/finalizado/[id]` | La carta terminada: imagen final hecha sobre un diseño, con autor (`createdBy`), destinatario (`createdFor`) y, opcionalmente, una canción de Spotify (`trackId`). |
+| Concepto en la UI | Modelo en BD       | Ruta pública       | Qué es                                                                                                                                                             |
+| ----------------- | ------------------ | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Diseño**        | `frame_designs`    | `/diseños/[id]`    | Una plantilla o fondo (imagen) con un tipo: romántico, navidad, galáctico…                                                                                         |
+| **Carta**         | `frames_finalized` | `/finalizado/[id]` | La carta terminada: imagen final hecha sobre un diseño, con autor (`createdBy`), destinatario (`createdFor`) y, opcionalmente, una canción de Spotify (`trackId`). |
 
 Cada diseño y cada carta puede ser **pública** (aparece en las galerías) o **privada**. Una carta privada solo la ven su autor y su destinatario. Un diseño privado solo lo ve su autor.
 
@@ -19,16 +19,16 @@ Cada diseño y cada carta puede ser **pública** (aparece en las galerías) o **
 
 ## 2. Stack
 
-| Capa | Tecnología |
-|---|---|
-| Framework | **SvelteKit 2** + **Svelte 4** (TypeScript), con `@sveltejs/adapter-vercel` (runtime `nodejs22.x`) |
-| Estilos | **Tailwind CSS 3** + CSS en cada componente + fuentes locales en `static/fonts` |
-| Base de datos | **CockroachDB** (compatible con Postgres) vía **Prisma 5** |
-| Autenticación | **Firebase Auth** en el navegador (email/password y Google) + **Firebase Admin SDK** en el servidor para verificar el token |
-| Almacenamiento de imágenes | **Firebase Storage** (`frame_designs/` y `frames_finalized/`); las subidas las hace el servidor con el Admin SDK |
-| Hosting | **Vercel** (SSR en funciones serverless con Node 22) |
-| Servicios externos | `api.qrserver.com` (genera las imágenes QR), Spotify embed (reproductor) |
-| Iconos | `@iconify/svelte` |
+| Capa                       | Tecnología                                                                                                                  |
+| -------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| Framework                  | **SvelteKit 2** + **Svelte 4** (TypeScript), con `@sveltejs/adapter-vercel` (runtime `nodejs22.x`)                          |
+| Estilos                    | **Tailwind CSS 3** + CSS en cada componente + fuentes locales en `static/fonts`                                             |
+| Base de datos              | **CockroachDB** (compatible con Postgres) vía **Prisma 5**                                                                  |
+| Autenticación              | **Firebase Auth** en el navegador (email/password y Google) + **Firebase Admin SDK** en el servidor para verificar el token |
+| Almacenamiento de imágenes | **Firebase Storage** (`frame_designs/` y `frames_finalized/`); las subidas las hace el servidor con el Admin SDK            |
+| Hosting                    | **Vercel** (SSR en funciones serverless con Node 22)                                                                        |
+| Servicios externos         | `api.qrserver.com` (genera las imágenes QR), Spotify embed (reproductor)                                                    |
+| Iconos                     | `@iconify/svelte`                                                                                                           |
 
 Alias configurados en `svelte.config.js`: `$lib` → `src/lib` y `$utils` → `src/utils`.
 
@@ -130,6 +130,7 @@ erDiagram
 ```
 
 Notas:
+
 - En Prisma los campos se llaman `createdBy` y `createdFor`, pero en la base de datos las columnas son `userId` y `forUserId` (por `@map`).
 - Todas las tablas tienen `createdAt` y `updatedAt` (salvo `frame_types`).
 - Al borrar un `frame_type` se borran sus diseños en cascada. **No** se puede borrar un diseño que tenga cartas (FK `ON DELETE RESTRICT`); la API responde `409`.
@@ -153,17 +154,18 @@ Hay dos identidades enlazadas por `firebaseUid`:
 
 El servidor sabe quién hace cada petición gracias al **ID token** de Firebase:
 
-| Desde | Cómo viaja el token | Para qué |
-|---|---|---|
-| Postman / curl | Header `Authorization: Bearer <token>` | Todo, incluidas las escrituras |
+| Desde                                        | Cómo viaja el token                    | Para qué                       |
+| -------------------------------------------- | -------------------------------------- | ------------------------------ |
+| Postman / curl                               | Header `Authorization: Bearer <token>` | Todo, incluidas las escrituras |
 | Llamadas del navegador a la API (`apiFetch`) | Header `Authorization: Bearer <token>` | Todo, incluidas las escrituras |
-| Páginas renderizadas en el servidor (SSR) | Cookie `__session` | **Solo lecturas** (GET) |
+| Páginas renderizadas en el servidor (SSR)    | Cookie `__session`                     | **Solo lecturas** (GET)        |
 
 - [hooks.server.ts](src/hooks.server.ts) llama a `getSessionUser()` ([src/lib/server/session.ts](src/lib/server/session.ts)) en cada petición. Esta función verifica el token con el Admin SDK, busca el usuario en la BD y deja el resultado en `locals.user`: `{ uid, email, name, id, isAdmin }`. `id` es `null` si la cuenta de Firebase todavía no tiene perfil en la BD.
 - La cookie se llama `__session` por compatibilidad con Firebase Hosting, que borra cualquier otra cookie antes de llegar al SSR. En Vercel el nombre da igual.
 - La cookie solo se acepta en peticiones de lectura. Así una web ajena no puede aprovecharla para escribir (CSRF).
 
 En el navegador, [src/lib/firebase/session.ts](src/lib/firebase/session.ts):
+
 - Expone el store `authState` (`{ user, ready }`). Header, menú y páginas lo usan en lugar de registrar cada uno su propio `onAuthStateChanged`.
 - Escucha `onIdTokenChanged` y copia el ID token a la cookie `__session`. El token dura 1 hora y Firebase lo renueva solo.
 - [+layout.svelte](src/routes/+layout.svelte) compara el usuario del navegador con el que vio el servidor (`data.sessionUid`, de [+layout.server.ts](src/routes/+layout.server.ts)). Si no coinciden (login, logout o token caducado), ejecuta `invalidateAll()` para que los `load` del servidor se repitan con la sesión correcta.
@@ -202,14 +204,14 @@ La API devuelve los listados ya ordenados por `createdAt` descendente.
 
 Los permisos se deciden **en el servidor** ([src/lib/server/permissions.ts](src/lib/server/permissions.ts)):
 
-| Recurso | Lo puede ver | Lo puede editar o borrar |
-|---|---|---|
-| Carta pública | Todos | Su autor o un admin |
-| Carta privada | Su autor, su destinatario o un admin | Su autor o un admin |
-| Diseño público | Todos | Su autor o un admin |
-| Diseño privado | Su autor o un admin | Su autor o un admin |
-| Tipos de diseño | Todos | Solo admin |
-| Perfil de usuario completo | El propio usuario o un admin | El propio usuario o un admin |
+| Recurso                    | Lo puede ver                         | Lo puede editar o borrar     |
+| -------------------------- | ------------------------------------ | ---------------------------- |
+| Carta pública              | Todos                                | Su autor o un admin          |
+| Carta privada              | Su autor, su destinatario o un admin | Su autor o un admin          |
+| Diseño público             | Todos                                | Su autor o un admin          |
+| Diseño privado             | Su autor o un admin                  | Su autor o un admin          |
+| Tipos de diseño            | Todos                                | Solo admin                   |
+| Perfil de usuario completo | El propio usuario o un admin         | El propio usuario o un admin |
 
 - En las respuestas, el autor y el destinatario solo incluyen `{ id, userName }`. Nunca se exponen email, teléfono ni `firebaseUid`.
 - Al crear una carta solo se puede usar un diseño público o propio.
@@ -239,19 +241,19 @@ Esa URL se usa como imagen del QR bajo la carta y también como `og:image` y `tw
 
 ## 6. Páginas
 
-| Ruta | Archivo | Datos | ¿Requiere sesión? |
-|---|---|---|---|
-| `/` | [routes/+page.svelte](src/routes/+page.svelte) | SSR → `GET /api/frames/finalized/public` | No |
-| `/diseños` | [routes/diseños/+page.svelte](src/routes/diseños/+page.svelte) | SSR → `GET /api/frames/designs/public` | No |
-| `/diseños/[id]` | [routes/diseños/[id]/+page.svelte](src/routes/diseños/[id]/+page.svelte) | SSR → `GET /api/frames/designs/:id` + QR | Solo si es privado |
-| `/finalizado/[id]` | [routes/finalizado/[id]/+page.svelte](src/routes/finalizado/[id]/+page.svelte) | SSR → `GET /api/frames/finalized/:id` + QR + Spotify | Solo si es privada |
-| `/cartas-nuevas` | [routes/cartas-nuevas/+page.svelte](src/routes/cartas-nuevas/+page.svelte) | Cliente → `GET /api/frames/created-for/:userId`, filtrado a < 24 h | Sí |
-| `/cartas-para-mi` | [routes/cartas-para-mi/+page.svelte](src/routes/cartas-para-mi/+page.svelte) | Cliente → `GET /api/frames/created-for/:userId` | Sí |
-| `/mis-cartas` | [routes/mis-cartas/+page.svelte](src/routes/mis-cartas/+page.svelte) | Cliente → `GET /api/users/frames/:userId` | Sí |
-| `/mis-diseños` | [routes/mis-diseños/+page.svelte](src/routes/mis-diseños/+page.svelte) | Cliente → `GET /api/users/designs/:userId` | Sí |
-| `/login` | [routes/login/+page.svelte](src/routes/login/+page.svelte) | Firebase Auth (+ alta del perfil con Google) | — |
-| `/register` | [routes/register/+page.svelte](src/routes/register/+page.svelte) | Firebase Auth + `POST /api/users` | — |
-| `/logout` | [routes/logout/+page.svelte](src/routes/logout/+page.svelte) | Firebase Auth | — |
+| Ruta               | Archivo                                                                        | Datos                                                              | ¿Requiere sesión?  |
+| ------------------ | ------------------------------------------------------------------------------ | ------------------------------------------------------------------ | ------------------ |
+| `/`                | [routes/+page.svelte](src/routes/+page.svelte)                                 | SSR → `GET /api/frames/finalized/public`                           | No                 |
+| `/diseños`         | [routes/diseños/+page.svelte](src/routes/diseños/+page.svelte)                 | SSR → `GET /api/frames/designs/public`                             | No                 |
+| `/diseños/[id]`    | [routes/diseños/[id]/+page.svelte](src/routes/diseños/[id]/+page.svelte)       | SSR → `GET /api/frames/designs/:id` + QR                           | Solo si es privado |
+| `/finalizado/[id]` | [routes/finalizado/[id]/+page.svelte](src/routes/finalizado/[id]/+page.svelte) | SSR → `GET /api/frames/finalized/:id` + QR + Spotify               | Solo si es privada |
+| `/cartas-nuevas`   | [routes/cartas-nuevas/+page.svelte](src/routes/cartas-nuevas/+page.svelte)     | Cliente → `GET /api/frames/created-for/:userId`, filtrado a < 24 h | Sí                 |
+| `/cartas-para-mi`  | [routes/cartas-para-mi/+page.svelte](src/routes/cartas-para-mi/+page.svelte)   | Cliente → `GET /api/frames/created-for/:userId`                    | Sí                 |
+| `/mis-cartas`      | [routes/mis-cartas/+page.svelte](src/routes/mis-cartas/+page.svelte)           | Cliente → `GET /api/users/frames/:userId`                          | Sí                 |
+| `/mis-diseños`     | [routes/mis-diseños/+page.svelte](src/routes/mis-diseños/+page.svelte)         | Cliente → `GET /api/users/designs/:userId`                         | Sí                 |
+| `/login`           | [routes/login/+page.svelte](src/routes/login/+page.svelte)                     | Firebase Auth (+ alta del perfil con Google)                       | —                  |
+| `/register`        | [routes/register/+page.svelte](src/routes/register/+page.svelte)               | Firebase Auth + `POST /api/users`                                  | —                  |
+| `/logout`          | [routes/logout/+page.svelte](src/routes/logout/+page.svelte)                   | Firebase Auth                                                      | —                  |
 
 Layout común: [routes/+layout.svelte](src/routes/+layout.svelte) (Header, contenido con borde y Footer, más la sincronización de la sesión).
 
@@ -269,44 +271,44 @@ Convenciones de todos los endpoints (`src/routes/api/**/+server.ts`):
 - **PUT**: actualización parcial; los campos que no se envían conservan su valor.
 - **Errores**: la respuesta es `{ "message": "…" }` con estos códigos:
 
-| Código | Significado |
-|---|---|
-| `400` | Dato inválido o falta un campo (incluye ids no numéricos) |
-| `401` | Falta el token o no es válido |
-| `403` | Sin permiso, o la cuenta de Firebase no tiene perfil en la BD |
-| `404` | El registro no existe |
-| `409` | Conflicto: dato único repetido, o un borrado bloqueado por registros relacionados |
-| `500` | Error inesperado (el detalle solo se ve en los logs del servidor) |
+| Código | Significado                                                                       |
+| ------ | --------------------------------------------------------------------------------- |
+| `400`  | Dato inválido o falta un campo (incluye ids no numéricos)                         |
+| `401`  | Falta el token o no es válido                                                     |
+| `403`  | Sin permiso, o la cuenta de Firebase no tiene perfil en la BD                     |
+| `404`  | El registro no existe                                                             |
+| `409`  | Conflicto: dato único repetido, o un borrado bloqueado por registros relacionados |
+| `500`  | Error inesperado (el detalle solo se ve en los logs del servidor)                 |
 
 ### 7.1 Endpoints
 
 Leyenda de acceso: 🌐 público · 👤 con sesión · 🔒 dueño (autor o el propio usuario) o admin · 🛡️ solo admin.
 
-| Método | Ruta | Acceso | Descripción | Clave de respuesta |
-|---|---|---|---|---|
-| GET | `/api/frames/types` | 🌐 | Tipos con sus diseños públicos | `frameData` |
-| POST | `/api/frames/types` | 🛡️ | Crea un tipo. Campos: `type`* | `id`, `frameType` |
-| GET | `/api/frames/types/:id` | 🌐 | Un tipo | `frameType` |
-| PUT / DELETE | `/api/frames/types/:id` | 🛡️ | Edita o borra un tipo (borra sus diseños en cascada) | `frameType` |
-| GET | `/api/frames/designs` | 🌐 | Diseños visibles para quien pregunta (públicos + propios) | `frameDesigns` |
-| POST | `/api/frames/designs` | 👤 | Crea un diseño. Campos: `file`*, `typeId`*, `isPublic`*, `name`, `createdAt`, `userId` (solo admin) | `frameDesign`, `url` |
-| GET | `/api/frames/designs/public` | 🌐 | Diseños públicos | `frameDesigns` |
-| GET | `/api/frames/designs/:id` | 🌐 / 🔒 si es privado | Un diseño (`403` si es privado y no es tuyo) | `frameDesign` |
-| PUT / DELETE | `/api/frames/designs/:id` | 🔒 | Edita o borra (`409` si tiene cartas). La imagen se cambia con `file` **o** con `url` (https) | `frameDesign` |
-| GET | `/api/frames/finalized` | 🌐 | Cartas visibles para quien pregunta (públicas + creadas o recibidas) | `framesFinalized` |
-| POST | `/api/frames/finalized` | 👤 | Crea una carta. Campos: `file`*, `name`*, `designId`*, `createdForId`*, `isPublic`*, `trackId`, `createdAt`, `userId` (solo admin) | `frameFinalized`, `url` |
-| GET | `/api/frames/finalized/public` | 🌐 | Cartas públicas | `framesFinalized` |
-| GET | `/api/frames/finalized/:id` | 🌐 / 🔒 si es privada | Una carta (`403` si es privada y no eres autor ni destinatario) | `frameFinalized` |
-| PUT / DELETE | `/api/frames/finalized/:id` | 🔒 (autor) | Edita o borra una carta. La imagen se cambia con `file` **o** con `url` (https) | `frameFinalized` |
-| GET | `/api/frames/finalized/design/:designId` | 🌐 | Cartas visibles que usan un diseño | `framesFinalized` |
-| DELETE | `/api/frames/finalized/design/:designId` | 🛡️ | Borra todas las cartas de un diseño | `count` |
-| GET / DELETE | `/api/frames/created-for/:userId` | 🔒 | Cartas recibidas por el usuario | `framesFinalized` / `count` |
-| GET | `/api/users` | 👤 | Directorio `{ id, userName, name }` para encontrar destinatarios (admin: perfiles completos) | `users` |
-| POST | `/api/users` | Token de Firebase | Alta del perfil propio. `firebaseUid` y `email` salen del token. Campos: `userName`, `name`, `phoneNumber`, `gender` (M/F/O), `age` (0–120) | `user` |
-| GET / PUT / DELETE | `/api/users/:id` | 🔒 | Perfil propio. En PUT no se puede cambiar `firebaseUid` ni `email` | `user` |
-| GET | `/api/users/firebase/:uid` | 🔒 | Perfil por uid de Firebase (`404` si aún no está registrado) | `user` |
-| GET / DELETE | `/api/users/frames/:userId` | 🔒 | Cartas creadas por el usuario | `framesFinalized` / `count` |
-| GET / DELETE | `/api/users/designs/:userId` | 🔒 | Diseños del usuario (DELETE → `409` si alguno tiene cartas) | `frameDesigns` / `count` |
+| Método             | Ruta                                     | Acceso                | Descripción                                                                                                                                 | Clave de respuesta          |
+| ------------------ | ---------------------------------------- | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------- |
+| GET                | `/api/frames/types`                      | 🌐                    | Tipos con sus diseños públicos                                                                                                              | `frameData`                 |
+| POST               | `/api/frames/types`                      | 🛡️                    | Crea un tipo. Campos: `type`*                                                                                                               | `id`, `frameType`           |
+| GET                | `/api/frames/types/:id`                  | 🌐                    | Un tipo                                                                                                                                     | `frameType`                 |
+| PUT / DELETE       | `/api/frames/types/:id`                  | 🛡️                    | Edita o borra un tipo (borra sus diseños en cascada)                                                                                        | `frameType`                 |
+| GET                | `/api/frames/designs`                    | 🌐                    | Diseños visibles para quien pregunta (públicos + propios)                                                                                   | `frameDesigns`              |
+| POST               | `/api/frames/designs`                    | 👤                    | Crea un diseño. Campos: `file`_, `typeId`_, `isPublic`*, `name`, `createdAt`, `userId` (solo admin)                                         | `frameDesign`, `url`        |
+| GET                | `/api/frames/designs/public`             | 🌐                    | Diseños públicos                                                                                                                            | `frameDesigns`              |
+| GET                | `/api/frames/designs/:id`                | 🌐 / 🔒 si es privado | Un diseño (`403` si es privado y no es tuyo)                                                                                                | `frameDesign`               |
+| PUT / DELETE       | `/api/frames/designs/:id`                | 🔒                    | Edita o borra (`409` si tiene cartas). La imagen se cambia con `file` **o** con `url` (https)                                               | `frameDesign`               |
+| GET                | `/api/frames/finalized`                  | 🌐                    | Cartas visibles para quien pregunta (públicas + creadas o recibidas)                                                                        | `framesFinalized`           |
+| POST               | `/api/frames/finalized`                  | 👤                    | Crea una carta. Campos: `file`_, `name`_, `designId`_, `createdForId`_, `isPublic`*, `trackId`, `createdAt`, `userId` (solo admin)          | `frameFinalized`, `url`     |
+| GET                | `/api/frames/finalized/public`           | 🌐                    | Cartas públicas                                                                                                                             | `framesFinalized`           |
+| GET                | `/api/frames/finalized/:id`              | 🌐 / 🔒 si es privada | Una carta (`403` si es privada y no eres autor ni destinatario)                                                                             | `frameFinalized`            |
+| PUT / DELETE       | `/api/frames/finalized/:id`              | 🔒 (autor)            | Edita o borra una carta. La imagen se cambia con `file` **o** con `url` (https)                                                             | `frameFinalized`            |
+| GET                | `/api/frames/finalized/design/:designId` | 🌐                    | Cartas visibles que usan un diseño                                                                                                          | `framesFinalized`           |
+| DELETE             | `/api/frames/finalized/design/:designId` | 🛡️                    | Borra todas las cartas de un diseño                                                                                                         | `count`                     |
+| GET / DELETE       | `/api/frames/created-for/:userId`        | 🔒                    | Cartas recibidas por el usuario                                                                                                             | `framesFinalized` / `count` |
+| GET                | `/api/users`                             | 👤                    | Directorio `{ id, userName, name }` para encontrar destinatarios (admin: perfiles completos)                                                | `users`                     |
+| POST               | `/api/users`                             | Token de Firebase     | Alta del perfil propio. `firebaseUid` y `email` salen del token. Campos: `userName`, `name`, `phoneNumber`, `gender` (M/F/O), `age` (0–120) | `user`                      |
+| GET / PUT / DELETE | `/api/users/:id`                         | 🔒                    | Perfil propio. En PUT no se puede cambiar `firebaseUid` ni `email`                                                                          | `user`                      |
+| GET                | `/api/users/firebase/:uid`               | 🔒                    | Perfil por uid de Firebase (`404` si aún no está registrado)                                                                                | `user`                      |
+| GET / DELETE       | `/api/users/frames/:userId`              | 🔒                    | Cartas creadas por el usuario                                                                                                               | `framesFinalized` / `count` |
+| GET / DELETE       | `/api/users/designs/:userId`             | 🔒                    | Diseños del usuario (DELETE → `409` si alguno tiene cartas)                                                                                 | `frameDesigns` / `count`    |
 
 `*` = obligatorio.
 
@@ -346,17 +348,17 @@ curl -X POST http://localhost:3000/api/frames/finalized \
   -F "trackId=https://open.spotify.com/track/<id>"   # opcional
 ```
 
-En Postman: pestaña **Authorization** → tipo *Bearer Token*; pestaña **Body** → *form-data*. O mejor, usa la colección de la sección siguiente.
+En Postman: pestaña **Authorization** → tipo _Bearer Token_; pestaña **Body** → _form-data_. O mejor, usa la colección de la sección siguiente.
 
 ### 7.5 Colección de Postman
 
-En [postman/](postman/) hay una colección con todos los endpoints y dos entornos. Impórtalos en Postman con *Import*:
+En [postman/](postman/) hay una colección con todos los endpoints y dos entornos. Impórtalos en Postman con _Import_:
 
-| Archivo | Contenido |
-|---|---|
-| `cartas-a-bris.postman_collection.json` | Las 31 peticiones de la API agrupadas por recurso, más una petición para obtener el token y otra para ver tu perfil |
-| `cartas-a-bris-dev.postman_environment.json` | `baseUrl = http://localhost:3000` |
-| `cartas-a-bris-prod.postman_environment.json` | `baseUrl = https://www.cartasabris.com` |
+| Archivo                                       | Contenido                                                                                                           |
+| --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `cartas-a-bris.postman_collection.json`       | Las 31 peticiones de la API agrupadas por recurso, más una petición para obtener el token y otra para ver tu perfil |
+| `cartas-a-bris-dev.postman_environment.json`  | `baseUrl = http://localhost:3000`                                                                                   |
+| `cartas-a-bris-prod.postman_environment.json` | `baseUrl = https://www.cartasabris.com`                                                                             |
 
 - La colección usa `Authorization: Bearer {{token}}`. Si rellenas `firebaseApiKey`, `firebaseEmail` y `firebasePassword` (secreta) en el entorno, un script renueva el token antes de cada petición. Con cuenta de Google, genera el token con `npm run -s token:dev -- --google tu@gmail.com` y pégalo en `token` (dura 1 hora).
 - Al crear un diseño, una carta, un tipo o tu perfil, los tests guardan el id en el entorno (`designId`, `frameId`, `typeId`, `userId`), así que las peticiones siguientes ya lo usan.
@@ -369,26 +371,26 @@ En [postman/](postman/) hay una colección con todos los endpoints y dos entorno
 
 Hay dos archivos de entorno, ignorados por git: `.env.development` y `.env.production`.
 
-| Variable | Uso |
-|---|---|
-| `DATABASE_URL` | Conexión a CockroachDB (Prisma) |
-| `VITE_PORT` | Puerto del servidor de desarrollo y de `preview` (por defecto 5173) |
-| `VITE_FIREBASE_API_KEY`, `VITE_FIREBASE_AUTH_DOMAIN`, `VITE_FIREBASE_PROJECT_ID`, `VITE_FIREBASE_STORAGE_BUCKET`, `VITE_FIREBASE_MESSAGING_SENDER_ID`, `VITE_FIREBASE_APP_ID` | Configuración de Firebase. Se inyectan con `define` en [vite.config.ts](vite.config.ts). El servidor también usa `PROJECT_ID` y `STORAGE_BUCKET` |
-| `FIREBASE_ADMIN_CLIENT_EMAIL`, `FIREBASE_ADMIN_PRIVATE_KEY` | **Nuevas.** Cuenta de servicio del Admin SDK. **Necesarias para subir imágenes, en local y en Vercel** (Vercel no tiene credenciales de Google por defecto). La clave va en una línea con `\n` escapados |
-| `ADMIN_UIDS` | **Nueva, opcional.** Uids de Firebase separados por comas con permisos de admin (tipos de diseño, borrados globales, crear a nombre de otro) |
-| `APP_ENV` | Definida, pero no se usa en el código |
-| `VITE_MEASUREMENT_ID` | Solo en producción; no se usa (Analytics no está inicializado) |
+| Variable                                                                                                                                                                      | Uso                                                                                                                                                                                                      |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `DATABASE_URL`                                                                                                                                                                | Conexión a CockroachDB (Prisma)                                                                                                                                                                          |
+| `VITE_PORT`                                                                                                                                                                   | Puerto del servidor de desarrollo y de `preview` (por defecto 5173)                                                                                                                                      |
+| `VITE_FIREBASE_API_KEY`, `VITE_FIREBASE_AUTH_DOMAIN`, `VITE_FIREBASE_PROJECT_ID`, `VITE_FIREBASE_STORAGE_BUCKET`, `VITE_FIREBASE_MESSAGING_SENDER_ID`, `VITE_FIREBASE_APP_ID` | Configuración de Firebase. Se inyectan con `define` en [vite.config.ts](vite.config.ts). El servidor también usa `PROJECT_ID` y `STORAGE_BUCKET`                                                         |
+| `FIREBASE_ADMIN_CLIENT_EMAIL`, `FIREBASE_ADMIN_PRIVATE_KEY`                                                                                                                   | **Nuevas.** Cuenta de servicio del Admin SDK. **Necesarias para subir imágenes, en local y en Vercel** (Vercel no tiene credenciales de Google por defecto). La clave va en una línea con `\n` escapados |
+| `ADMIN_UIDS`                                                                                                                                                                  | **Nueva, opcional.** Uids de Firebase separados por comas con permisos de admin (tipos de diseño, borrados globales, crear a nombre de otro)                                                             |
+| `APP_ENV`                                                                                                                                                                     | Definida, pero no se usa en el código                                                                                                                                                                    |
+| `VITE_MEASUREMENT_ID`                                                                                                                                                         | Solo en producción; no se usa (Analytics no está inicializado)                                                                                                                                           |
 
-Para obtener la cuenta de servicio: Consola de Firebase → Configuración del proyecto → **Cuentas de servicio** → *Generar nueva clave privada*. Del JSON descargado, copia `client_email` y `private_key`. Genera una por proyecto (dev y prod).
+Para obtener la cuenta de servicio: Consola de Firebase → Configuración del proyecto → **Cuentas de servicio** → _Generar nueva clave privada_. Del JSON descargado, copia `client_email` y `private_key`. Genera una por proyecto (dev y prod).
 
 Verificar tokens solo necesita el `projectId`, así que el login funciona aunque falten las credenciales del Admin SDK. Lo que falla sin ellas es la subida de imágenes.
 
 Proyectos de Firebase ([.firebaserc](.firebaserc)):
 
-| Alias | Proyecto |
-|---|---|
-| `dev` | `cartas-a-bris-dev` |
-| `prod` / `default` | `cartas-a-bris` |
+| Alias              | Proyecto            |
+| ------------------ | ------------------- |
+| `dev`              | `cartas-a-bris-dev` |
+| `prod` / `default` | `cartas-a-bris`     |
 
 ---
 
@@ -408,17 +410,18 @@ npm run storage:clean:dev                    # lista imágenes huérfanas de Sto
 
 Prisma (cada script elige el `.env` con `dotenv-cli`):
 
-| Script | Entorno | Qué hace |
-|---|---|---|
-| `prisma:migrate:dev` | dev | Crea una migración nueva a partir de `schema.prisma` y la aplica |
-| `prisma:migrate:deploy` | **dev** | Aplica las migraciones pendientes (sin crear nuevas). Ojo: el nombre no dice "dev", pero usa `.env.development` |
-| `prisma:migrate:prod` | prod | Aplica las migraciones pendientes en producción |
-| `prisma:generate:dev` / `:prod` | — | Regenera el cliente de Prisma |
-| `prisma:pull:dev` / `:prod` | — | Introspección: actualiza el schema desde la BD |
-| `prisma:reset:dev` / `:prod` | — | ⚠️ **Borra la BD** y reaplica las migraciones (`reset:prod` borra producción) |
-| `prisma:seed:dev` / `:prod` | — | Ejecuta [prisma/seed.ts](prisma/seed.ts) con los JSON de `src/lib/seeders` |
+| Script                          | Entorno | Qué hace                                                                                                        |
+| ------------------------------- | ------- | --------------------------------------------------------------------------------------------------------------- |
+| `prisma:migrate:dev`            | dev     | Crea una migración nueva a partir de `schema.prisma` y la aplica                                                |
+| `prisma:migrate:deploy`         | **dev** | Aplica las migraciones pendientes (sin crear nuevas). Ojo: el nombre no dice "dev", pero usa `.env.development` |
+| `prisma:migrate:prod`           | prod    | Aplica las migraciones pendientes en producción                                                                 |
+| `prisma:generate:dev` / `:prod` | —       | Regenera el cliente de Prisma                                                                                   |
+| `prisma:pull:dev` / `:prod`     | —       | Introspección: actualiza el schema desde la BD                                                                  |
+| `prisma:reset:dev` / `:prod`    | —       | ⚠️ **Borra la BD** y reaplica las migraciones (`reset:prod` borra producción)                                   |
+| `prisma:seed:dev` / `:prod`     | —       | Ejecuta [prisma/seed.ts](prisma/seed.ts) con los JSON de `src/lib/seeders`                                      |
 
 Flujo típico para cambiar el esquema:
+
 1. Editar `prisma/schema.prisma`.
 2. `npm run prisma:migrate:dev -- --name descripcion_del_cambio`
 3. Commit de la carpeta `prisma/migrations/<fecha>_<nombre>`.
@@ -432,7 +435,7 @@ Flujo típico para cambiar el esquema:
   - Antes se usaba `adapter-auto`, que instala `adapter-vercel@4` en cada build. Esa versión solo admite Node 18 y 20, por eso el build fallaba con Node 22 (`Unsupported Node.js version`).
 - Cada push a `main` despliega producción. El build ejecuta `npm run build` (`prisma generate` + `vite build`).
 - Prisma genera también el motor `rhel-openssl-3.0.x` (`binaryTargets` en [schema.prisma](prisma/schema.prisma)), que es el que usan las funciones de Vercel.
-- **Variables de entorno** en Vercel (*Settings → Environment Variables*): las de la [sección 8](#8-entornos-y-variables). Las `VITE_FIREBASE_*` hacen falta durante el build. `FIREBASE_ADMIN_CLIENT_EMAIL` y `FIREBASE_ADMIN_PRIVATE_KEY` son obligatorias para subir imágenes: Vercel no tiene credenciales de Google.
+- **Variables de entorno** en Vercel (_Settings → Environment Variables_): las de la [sección 8](#8-entornos-y-variables). Las `VITE_FIREBASE_*` hacen falta durante el build. `FIREBASE_ADMIN_CLIENT_EMAIL` y `FIREBASE_ADMIN_PRIVATE_KEY` son obligatorias para subir imágenes: Vercel no tiene credenciales de Google.
 - [firebase.json](firebase.json) y [.firebaserc](.firebaserc) se siguen usando para Storage: `firebase deploy --only storage` publica [storage.rules](storage.rules), que bloquean todo acceso directo. Es lo esperado: las subidas las hace el servidor.
 - Convención de versiones: commits "Build X.Y.Z+N" que actualizan `version` en `package.json`.
 - Ramas: se trabaja en `dev` y se integra en `main`.
@@ -442,24 +445,24 @@ Flujo típico para cambiar el esquema:
 
 ## 11. Cambios de seguridad y bugs corregidos
 
-| Problema anterior | Solución |
-|---|---|
-| La API no pedía login; cualquiera podía crear, editar o borrar | Token de Firebase verificado en [hooks.server.ts](src/hooks.server.ts) y permisos en cada endpoint (sección 5.3) |
-| `GET /api/frames/finalized` devolvía todas las cartas privadas | Devuelve solo las visibles para quien pregunta |
-| Las páginas de cartas o diseños privados enviaban los datos aunque se mostrara "No tienes permiso" | El servidor decide y no envía la carta si no hay permiso |
-| Las respuestas públicas incluían email, teléfono y `firebaseUid` de autor y destinatario | Solo `{ id, userName }` |
-| `hooks.server.ts` usaba el SDK cliente en el servidor (`currentUser` siempre `null`) | Admin SDK |
-| Las subidas usaban el SDK cliente sin autenticar; mismo nombre de archivo = sobrescritura | Admin SDK + nombre con UUID + validación de tipo y tamaño |
-| CORS `*` en todas las respuestas | Eliminado |
-| `DELETE /api/users/frames/:id` y `/api/users/designs/:id` borraban registros equivocados | Filtran por `createdBy` en la tabla correcta |
-| Los `404` dentro de `try` salían como `500`; los mensajes internos llegaban al cliente | Helper `rethrow()`: códigos correctos y mensaje genérico en los `500` |
-| Ids no numéricos provocaban `500` | `400` |
-| Login con Google: `phoneNumber` se guardaba como `"null"` y un `displayName` repetido rompía el registro | El perfil se crea con los datos del token y un `userName` único generado |
-| `age` vacía llegaba como `NaN` | Validación de `age`, `gender` y `phoneNumber` |
-| `formatToEST` restaba 1 h a la hora de New York (solo era correcto en verano) | Zona `America/Cancun` (UTC-5 todo el año) |
-| `/diseños` devolvía `sortedDesigns` en caso de error | Corregido |
-| Seed sin el tipo 15 ni `createdFor`/`isPublic`/`trackId` | Corregido |
-| Dependencias y código sin uso (next-auth, Auth.js, utilidades, endpoint vacío `finalized/last`) | Eliminados |
+| Problema anterior                                                                                        | Solución                                                                                                         |
+| -------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| La API no pedía login; cualquiera podía crear, editar o borrar                                           | Token de Firebase verificado en [hooks.server.ts](src/hooks.server.ts) y permisos en cada endpoint (sección 5.3) |
+| `GET /api/frames/finalized` devolvía todas las cartas privadas                                           | Devuelve solo las visibles para quien pregunta                                                                   |
+| Las páginas de cartas o diseños privados enviaban los datos aunque se mostrara "No tienes permiso"       | El servidor decide y no envía la carta si no hay permiso                                                         |
+| Las respuestas públicas incluían email, teléfono y `firebaseUid` de autor y destinatario                 | Solo `{ id, userName }`                                                                                          |
+| `hooks.server.ts` usaba el SDK cliente en el servidor (`currentUser` siempre `null`)                     | Admin SDK                                                                                                        |
+| Las subidas usaban el SDK cliente sin autenticar; mismo nombre de archivo = sobrescritura                | Admin SDK + nombre con UUID + validación de tipo y tamaño                                                        |
+| CORS `*` en todas las respuestas                                                                         | Eliminado                                                                                                        |
+| `DELETE /api/users/frames/:id` y `/api/users/designs/:id` borraban registros equivocados                 | Filtran por `createdBy` en la tabla correcta                                                                     |
+| Los `404` dentro de `try` salían como `500`; los mensajes internos llegaban al cliente                   | Helper `rethrow()`: códigos correctos y mensaje genérico en los `500`                                            |
+| Ids no numéricos provocaban `500`                                                                        | `400`                                                                                                            |
+| Login con Google: `phoneNumber` se guardaba como `"null"` y un `displayName` repetido rompía el registro | El perfil se crea con los datos del token y un `userName` único generado                                         |
+| `age` vacía llegaba como `NaN`                                                                           | Validación de `age`, `gender` y `phoneNumber`                                                                    |
+| `formatToEST` restaba 1 h a la hora de New York (solo era correcto en verano)                            | Zona `America/Cancun` (UTC-5 todo el año)                                                                        |
+| `/diseños` devolvía `sortedDesigns` en caso de error                                                     | Corregido                                                                                                        |
+| Seed sin el tipo 15 ni `createdFor`/`isPublic`/`trackId`                                                 | Corregido                                                                                                        |
+| Dependencias y código sin uso (next-auth, Auth.js, utilidades, endpoint vacío `finalized/last`)          | Eliminados                                                                                                       |
 
 ### Pendiente o a tener en cuenta
 

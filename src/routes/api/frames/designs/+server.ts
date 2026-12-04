@@ -10,7 +10,11 @@ import {
   parseOptionalId,
   rethrow,
 } from "$lib/server/http";
-import { designInclude, requireUser, visibleDesignWhere } from "$lib/server/permissions";
+import {
+  designInclude,
+  requireUser,
+  visibleDesignWhere,
+} from "$lib/server/permissions";
 import { resolveCreator } from "$lib/server/frames";
 import { saveWithImage, uploadImage } from "$lib/server/storage";
 
@@ -39,7 +43,10 @@ export const POST: RequestHandler = async ({ request, locals }) => {
   const file = getFile(data.get("file"));
   const typeId = parseOptionalId(data.get("typeId"), "typeId");
   const isPublic = parseBooleanField(data.get("isPublic"), "isPublic");
-  const createdBy = resolveCreator(user, parseOptionalId(data.get("userId"), "userId"));
+  const createdBy = resolveCreator(
+    user,
+    parseOptionalId(data.get("userId"), "userId"),
+  );
 
   if (!file) throw error(400, "file es obligatorio");
   if (typeId === undefined) throw error(400, "typeId es obligatorio");
@@ -63,7 +70,7 @@ export const POST: RequestHandler = async ({ request, locals }) => {
           createdAt: parseCreatedAt(data.get("createdAt")),
         },
         include: designInclude,
-      })
+      }),
     );
 
     return ok({ frameDesign, message: "Diseño creado", url });

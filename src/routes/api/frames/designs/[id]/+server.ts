@@ -11,7 +11,11 @@ import {
   parseOptionalId,
   rethrow,
 } from "$lib/server/http";
-import { canSeeDesign, designInclude, requireOwner } from "$lib/server/permissions";
+import {
+  canSeeDesign,
+  designInclude,
+  requireOwner,
+} from "$lib/server/permissions";
 import { assertUserExists, resolveImageUpdate } from "$lib/server/frames";
 import { deleteUnusedImages, saveWithImage } from "$lib/server/storage";
 
@@ -25,7 +29,8 @@ export const GET: RequestHandler = async ({ params, locals }) => {
       include: designInclude,
     });
     if (!frameDesign) throw error(404, "Diseño no encontrado");
-    if (!canSeeDesign(locals.user, frameDesign)) throw error(403, "No tienes permiso para ver este diseño");
+    if (!canSeeDesign(locals.user, frameDesign))
+      throw error(403, "No tienes permiso para ver este diseño");
     return ok({ frameDesign });
   } catch (err) {
     rethrow(err, "No se pudo obtener el diseño");
@@ -48,13 +53,16 @@ export const PUT: RequestHandler = async ({ params, request, locals }) => {
 
     const typeId = parseOptionalId(data.get("typeId"), "typeId");
     if (typeId !== undefined) {
-      const type = await prisma.frame_types.findUnique({ where: { id: typeId } });
+      const type = await prisma.frame_types.findUnique({
+        where: { id: typeId },
+      });
       if (!type) throw error(400, "typeId no existe");
     }
 
     const createdBy = parseOptionalId(data.get("userId"), "userId");
     if (createdBy !== undefined && createdBy !== existing.createdBy) {
-      if (!user.isAdmin) throw error(403, "Solo un admin puede cambiar el autor");
+      if (!user.isAdmin)
+        throw error(403, "Solo un admin puede cambiar el autor");
       await assertUserExists(createdBy, "userId");
     }
 
@@ -72,9 +80,10 @@ export const PUT: RequestHandler = async ({ params, request, locals }) => {
           createdAt: parseCreatedAt(data.get("createdAt")),
         },
         include: designInclude,
-      })
+      }),
     );
-    if (image && image.url !== existing.url) await deleteUnusedImages([existing.url]);
+    if (image && image.url !== existing.url)
+      await deleteUnusedImages([existing.url]);
 
     return ok({ message: "Diseño actualizado", frameDesign });
   } catch (err) {
@@ -98,7 +107,10 @@ export const DELETE: RequestHandler = async ({ params, locals }) => {
     await deleteUnusedImages([existing.url]);
     return ok({ message: `Diseño ${id} eliminado` });
   } catch (err) {
-    if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2003") {
+    if (
+      err instanceof Prisma.PrismaClientKnownRequestError &&
+      err.code === "P2003"
+    ) {
       throw error(409, "No se puede borrar: hay cartas que usan este diseño");
     }
     rethrow(err, "No se pudo eliminar el diseño");

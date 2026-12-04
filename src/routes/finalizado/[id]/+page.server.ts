@@ -7,19 +7,34 @@ export const load: PageServerLoad = async ({ params, fetch, url }) => {
 
   try {
     // La API aplica los permisos con la sesión de la cookie __session (fetch la reenvía).
-    const response = await fetch(`/api/frames/finalized/${encodeURIComponent(id)}`);
+    const response = await fetch(
+      `/api/frames/finalized/${encodeURIComponent(id)}`,
+    );
 
     if (response.status === 403) {
-      return { frameFinalized: null, forbidden: true, error: null, qrCode: null };
+      return {
+        frameFinalized: null,
+        forbidden: true,
+        error: null,
+        qrCode: null,
+      };
     }
     if (response.status === 400 || response.status === 404) {
-      return { frameFinalized: null, forbidden: false, error: null, qrCode: null };
+      return {
+        frameFinalized: null,
+        forbidden: false,
+        error: null,
+        qrCode: null,
+      };
     }
     if (!response.ok) {
-      throw new Error(`Failed to fetch Frame Finalized with id ${id} (${response.status})`);
+      throw new Error(
+        `Failed to fetch Frame Finalized with id ${id} (${response.status})`,
+      );
     }
 
-    const { frameFinalized }: { frameFinalized: FrameFinalized } = await response.json();
+    const { frameFinalized }: { frameFinalized: FrameFinalized } =
+      await response.json();
     const qrCode = getQRCodeImage(url.origin, id, FrameTypes.finalized);
 
     return { frameFinalized, forbidden: false, error: null, qrCode };

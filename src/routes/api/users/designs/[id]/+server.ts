@@ -35,10 +35,19 @@ export const DELETE: RequestHandler = async ({ params, locals }) => {
       prisma.frame_designs.deleteMany({ where }),
     ]);
     await deleteUnusedImages(designs.map((design) => design.url));
-    return ok({ message: `${count} diseños del usuario ${userId} eliminados`, count });
+    return ok({
+      message: `${count} diseños del usuario ${userId} eliminados`,
+      count,
+    });
   } catch (err) {
-    if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2003") {
-      throw error(409, "No se puede borrar: hay cartas que usan alguno de estos diseños");
+    if (
+      err instanceof Prisma.PrismaClientKnownRequestError &&
+      err.code === "P2003"
+    ) {
+      throw error(
+        409,
+        "No se puede borrar: hay cartas que usan alguno de estos diseños",
+      );
     }
     rethrow(err, "No se pudieron eliminar los diseños del usuario");
   }

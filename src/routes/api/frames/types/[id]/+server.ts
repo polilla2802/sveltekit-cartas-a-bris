@@ -44,7 +44,10 @@ export const DELETE: RequestHandler = async ({ params, locals }) => {
 
   try {
     const [designs] = await prisma.$transaction([
-      prisma.frame_designs.findMany({ where: { typeId: id }, select: { url: true } }),
+      prisma.frame_designs.findMany({
+        where: { typeId: id },
+        select: { url: true },
+      }),
       prisma.frame_types.delete({ where: { id } }),
     ]);
     await deleteUnusedImages(designs.map((design) => design.url));

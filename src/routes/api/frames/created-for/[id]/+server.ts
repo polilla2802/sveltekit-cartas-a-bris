@@ -33,7 +33,10 @@ export const DELETE: RequestHandler = async ({ params, locals }) => {
       prisma.frames_finalized.deleteMany({ where }),
     ]);
     await deleteUnusedImages(frames.map((frame) => frame.url));
-    return ok({ message: `${count} cartas recibidas por el usuario ${userId} eliminadas`, count });
+    return ok({
+      message: `${count} cartas recibidas por el usuario ${userId} eliminadas`,
+      count,
+    });
   } catch (err) {
     rethrow(err, "No se pudieron eliminar las cartas recibidas");
   }

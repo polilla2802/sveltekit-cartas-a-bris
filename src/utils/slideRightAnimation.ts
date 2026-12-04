@@ -3,7 +3,7 @@ import { quintOut, circInOut } from "svelte/easing";
 
 export function slideRightAnimation(
   node: HTMLElement,
-  { duration }: { duration: number }
+  { duration }: { duration: number },
 ): TransitionConfig {
   return {
     duration,

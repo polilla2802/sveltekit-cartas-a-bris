@@ -125,15 +125,8 @@
             "url": {
               "raw": "https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key={{firebaseApiKey}}",
               "protocol": "https",
-              "host": [
-                "identitytoolkit",
-                "googleapis",
-                "com"
-              ],
-              "path": [
-                "v1",
-                "accounts:signInWithPassword"
-              ],
+              "host": ["identitytoolkit", "googleapis", "com"],
+              "path": ["v1", "accounts:signInWithPassword"],
               "query": [
                 {
                   "key": "key",
@@ -151,15 +144,8 @@
             "header": [],
             "url": {
               "raw": "{{baseUrl}}/api/users/firebase/{{firebaseUid}}",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "api",
-                "users",
-                "firebase",
-                "{{firebaseUid}}"
-              ]
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "users", "firebase", "{{firebaseUid}}"]
             },
             "description": "Busca tu perfil en la BD por tu uid de Firebase y guarda tu id interno en `userId`. Ejecútala una vez después de obtener el token. 404 = tu cuenta de Firebase aún no está registrada (usa *Usuarios → Registrar mi perfil*)."
           },
@@ -192,14 +178,8 @@
             "header": [],
             "url": {
               "raw": "{{baseUrl}}/api/frames/types",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "api",
-                "frames",
-                "types"
-              ]
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "frames", "types"]
             },
             "description": "🌐 Público. Todos los tipos con sus diseños públicos. Respuesta: `{ frameData }`."
           }
@@ -211,15 +191,8 @@
             "header": [],
             "url": {
               "raw": "{{baseUrl}}/api/frames/types/{{typeId}}",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "api",
-                "frames",
-                "types",
-                "{{typeId}}"
-              ]
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "frames", "types", "{{typeId}}"]
             },
             "description": "🌐 Público. Respuesta: `{ frameType }`."
           }
@@ -231,14 +204,8 @@
             "header": [],
             "url": {
               "raw": "{{baseUrl}}/api/frames/types",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "api",
-                "frames",
-                "types"
-              ]
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "frames", "types"]
             },
             "description": "🛡️ Solo admin. Guarda el id creado en `typeId`.",
             "body": {
@@ -277,15 +244,8 @@
             "header": [],
             "url": {
               "raw": "{{baseUrl}}/api/frames/types/{{typeId}}",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "api",
-                "frames",
-                "types",
-                "{{typeId}}"
-              ]
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "frames", "types", "{{typeId}}"]
             },
             "description": "🛡️ Solo admin.",
             "body": {
@@ -309,15 +269,8 @@
             "header": [],
             "url": {
               "raw": "{{baseUrl}}/api/frames/types/{{typeId}}",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "api",
-                "frames",
-                "types",
-                "{{typeId}}"
-              ]
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "frames", "types", "{{typeId}}"]
             },
             "description": "🛡️ Solo admin. ⚠️ Borra en cascada los diseños de ese tipo (falla con 409 si alguno tiene cartas)."
           }
@@ -335,14 +288,8 @@
             "header": [],
             "url": {
               "raw": "{{baseUrl}}/api/frames/designs",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "api",
-                "frames",
-                "designs"
-              ]
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "frames", "designs"]
             },
             "description": "🌐 Públicos + los tuyos si envías token (todos si eres admin). Respuesta: `{ frameDesigns }`."
           }
@@ -354,15 +301,8 @@
             "header": [],
             "url": {
               "raw": "{{baseUrl}}/api/frames/designs/public",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "api",
-                "frames",
-                "designs",
-                "public"
-              ]
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "frames", "designs", "public"]
             },
             "description": "🌐 Público. Respuesta: `{ frameDesigns }`."
           }
@@ -374,15 +314,8 @@
             "header": [],
             "url": {
               "raw": "{{baseUrl}}/api/frames/designs/{{designId}}",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "api",
-                "frames",
-                "designs",
-                "{{designId}}"
-              ]
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "frames", "designs", "{{designId}}"]
             },
             "description": "🌐 Si es público. Si es privado y no es tuyo → 403. Respuesta: `{ frameDesign }`."
           }
@@ -394,14 +327,8 @@
             "header": [],
             "url": {
               "raw": "{{baseUrl}}/api/frames/designs",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "api",
-                "frames",
-                "designs"
-              ]
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "frames", "designs"]
             },
             "description": "👤 Requiere sesión. El autor eres tú. Guarda el id creado en `designId`.",
             "body": {
@@ -474,15 +401,8 @@
             "header": [],
             "url": {
               "raw": "{{baseUrl}}/api/frames/designs/{{designId}}",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "api",
-                "frames",
-                "designs",
-                "{{designId}}"
-              ]
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "frames", "designs", "{{designId}}"]
             },
             "description": "🔒 Solo el autor o un admin. Todos los campos son opcionales: activa los que quieras cambiar.\n\nPara cambiar la imagen: activa `file` (subir archivo) **o** `url` (enlace https a una imagen ya alojada), no los dos.",
             "body": {
@@ -548,15 +468,8 @@
             "header": [],
             "url": {
               "raw": "{{baseUrl}}/api/frames/designs/{{designId}}",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "api",
-                "frames",
-                "designs",
-                "{{designId}}"
-              ]
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "frames", "designs", "{{designId}}"]
             },
             "description": "🔒 Solo el autor o un admin. 409 si alguna carta usa este diseño."
           }
@@ -574,14 +487,8 @@
             "header": [],
             "url": {
               "raw": "{{baseUrl}}/api/frames/finalized",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "api",
-                "frames",
-                "finalized"
-              ]
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "frames", "finalized"]
             },
             "description": "🌐 Públicas + las que creaste o recibiste si envías token (todas si eres admin). Respuesta: `{ framesFinalized }`."
           }
@@ -593,15 +500,8 @@
             "header": [],
             "url": {
               "raw": "{{baseUrl}}/api/frames/finalized/public",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "api",
-                "frames",
-                "finalized",
-                "public"
-              ]
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "frames", "finalized", "public"]
             },
             "description": "🌐 Público. Respuesta: `{ framesFinalized }`."
           }
@@ -613,15 +513,8 @@
             "header": [],
             "url": {
               "raw": "{{baseUrl}}/api/frames/finalized/{{frameId}}",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "api",
-                "frames",
-                "finalized",
-                "{{frameId}}"
-              ]
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "frames", "finalized", "{{frameId}}"]
             },
             "description": "🌐 Si es pública. Si es privada y no eres autor ni destinatario → 403. Respuesta: `{ frameFinalized }`."
           }
@@ -633,14 +526,8 @@
             "header": [],
             "url": {
               "raw": "{{baseUrl}}/api/frames/finalized",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "api",
-                "frames",
-                "finalized"
-              ]
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "frames", "finalized"]
             },
             "description": "👤 Requiere sesión. El autor eres tú. Guarda el id creada en `frameId`.\n\nAntes: obtén el token, elige `designId` y pon el id del destinatario en `recipientId`.",
             "body": {
@@ -727,15 +614,8 @@
             "header": [],
             "url": {
               "raw": "{{baseUrl}}/api/frames/finalized/{{frameId}}",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "api",
-                "frames",
-                "finalized",
-                "{{frameId}}"
-              ]
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "frames", "finalized", "{{frameId}}"]
             },
             "description": "🔒 Solo el autor o un admin. Todos los campos son opcionales: activa los que quieras cambiar.\n\nPara cambiar la imagen: activa `file` (subir archivo) **o** `url` (enlace https a una imagen ya alojada), no los dos.",
             "body": {
@@ -815,15 +695,8 @@
             "header": [],
             "url": {
               "raw": "{{baseUrl}}/api/frames/finalized/{{frameId}}",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "api",
-                "frames",
-                "finalized",
-                "{{frameId}}"
-              ]
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "frames", "finalized", "{{frameId}}"]
             },
             "description": "🔒 Solo el autor o un admin."
           }
@@ -835,16 +708,8 @@
             "header": [],
             "url": {
               "raw": "{{baseUrl}}/api/frames/finalized/design/{{designId}}",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "api",
-                "frames",
-                "finalized",
-                "design",
-                "{{designId}}"
-              ]
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "frames", "finalized", "design", "{{designId}}"]
             },
             "description": "🌐 Cartas que usan el diseño, filtradas a las que puedes ver."
           }
@@ -856,16 +721,8 @@
             "header": [],
             "url": {
               "raw": "{{baseUrl}}/api/frames/finalized/design/{{designId}}",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "api",
-                "frames",
-                "finalized",
-                "design",
-                "{{designId}}"
-              ]
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "frames", "finalized", "design", "{{designId}}"]
             },
             "description": "🛡️ Solo admin. ⚠️ Borra todas las cartas que usan el diseño, de cualquier usuario."
           }
@@ -877,15 +734,8 @@
             "header": [],
             "url": {
               "raw": "{{baseUrl}}/api/frames/created-for/{{userId}}",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "api",
-                "frames",
-                "created-for",
-                "{{userId}}"
-              ]
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "frames", "created-for", "{{userId}}"]
             },
             "description": "🔒 Solo el propio usuario o un admin. Incluye privadas."
           }
@@ -897,15 +747,8 @@
             "header": [],
             "url": {
               "raw": "{{baseUrl}}/api/frames/created-for/{{userId}}",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "api",
-                "frames",
-                "created-for",
-                "{{userId}}"
-              ]
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "frames", "created-for", "{{userId}}"]
             },
             "description": "🔒 Solo el propio usuario o un admin. ⚠️ Borra todas las cartas que recibió."
           }
@@ -923,13 +766,8 @@
             "header": [],
             "url": {
               "raw": "{{baseUrl}}/api/users",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "api",
-                "users"
-              ]
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "users"]
             },
             "description": "👤 Requiere sesión. Devuelve `{ id, userName, name }` de cada usuario para encontrar el destinatario de una carta (perfiles completos si eres admin). Copia el `id` del destinatario a la variable `recipientId`."
           }
@@ -941,13 +779,8 @@
             "header": [],
             "url": {
               "raw": "{{baseUrl}}/api/users",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "api",
-                "users"
-              ]
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "users"]
             },
             "description": "Requiere token de Firebase de una cuenta **sin** perfil todavía (409 si ya existe). `firebaseUid` y `email` salen del token. Si no envías `userName`, se genera uno único. Guarda el id en `userId`.",
             "body": {
@@ -1014,14 +847,8 @@
             "header": [],
             "url": {
               "raw": "{{baseUrl}}/api/users/{{userId}}",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "api",
-                "users",
-                "{{userId}}"
-              ]
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "users", "{{userId}}"]
             },
             "description": "🔒 Solo el propio usuario o un admin. Respuesta: `{ user }`."
           }
@@ -1033,15 +860,8 @@
             "header": [],
             "url": {
               "raw": "{{baseUrl}}/api/users/firebase/{{firebaseUid}}",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "api",
-                "users",
-                "firebase",
-                "{{firebaseUid}}"
-              ]
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "users", "firebase", "{{firebaseUid}}"]
             },
             "description": "🔒 Solo el propio usuario o un admin. 404 si aún no está registrado."
           }
@@ -1053,14 +873,8 @@
             "header": [],
             "url": {
               "raw": "{{baseUrl}}/api/users/{{userId}}",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "api",
-                "users",
-                "{{userId}}"
-              ]
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "users", "{{userId}}"]
             },
             "description": "🔒 Solo el propio usuario o un admin. Todos opcionales. `firebaseUid` y `email` no se pueden cambiar.",
             "body": {
@@ -1112,14 +926,8 @@
             "header": [],
             "url": {
               "raw": "{{baseUrl}}/api/users/{{userId}}",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "api",
-                "users",
-                "{{userId}}"
-              ]
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "users", "{{userId}}"]
             },
             "description": "🔒 Solo el propio usuario o un admin. ⚠️ Borra el perfil de la BD (sus cartas y diseños quedan sin autor). No borra la cuenta de Firebase."
           }
@@ -1131,15 +939,8 @@
             "header": [],
             "url": {
               "raw": "{{baseUrl}}/api/users/frames/{{userId}}",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "api",
-                "users",
-                "frames",
-                "{{userId}}"
-              ]
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "users", "frames", "{{userId}}"]
             },
             "description": "🔒 Solo el propio usuario o un admin. Incluye privadas."
           }
@@ -1151,15 +952,8 @@
             "header": [],
             "url": {
               "raw": "{{baseUrl}}/api/users/frames/{{userId}}",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "api",
-                "users",
-                "frames",
-                "{{userId}}"
-              ]
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "users", "frames", "{{userId}}"]
             },
             "description": "🔒 Solo el propio usuario o un admin. ⚠️ Borra todas sus cartas."
           }
@@ -1171,15 +965,8 @@
             "header": [],
             "url": {
               "raw": "{{baseUrl}}/api/users/designs/{{userId}}",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "api",
-                "users",
-                "designs",
-                "{{userId}}"
-              ]
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "users", "designs", "{{userId}}"]
             },
             "description": "🔒 Solo el propio usuario o un admin. Incluye privados."
           }
@@ -1191,15 +978,8 @@
             "header": [],
             "url": {
               "raw": "{{baseUrl}}/api/users/designs/{{userId}}",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "api",
-                "users",
-                "designs",
-                "{{userId}}"
-              ]
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "users", "designs", "{{userId}}"]
             },
             "description": "🔒 Solo el propio usuario o un admin. ⚠️ Borra todos sus diseños (409 si alguno tiene cartas)."
           }

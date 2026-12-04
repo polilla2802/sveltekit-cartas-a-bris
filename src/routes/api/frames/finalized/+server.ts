@@ -10,7 +10,11 @@ import {
   parseOptionalId,
   rethrow,
 } from "$lib/server/http";
-import { finalizedInclude, requireUser, visibleFinalizedWhere } from "$lib/server/permissions";
+import {
+  finalizedInclude,
+  requireUser,
+  visibleFinalizedWhere,
+} from "$lib/server/permissions";
 import {
   assertUsableDesign,
   assertUserExists,
@@ -48,7 +52,10 @@ export const POST: RequestHandler = async ({ request, locals }) => {
   const createdFor = parseOptionalId(data.get("createdForId"), "createdForId");
   const isPublic = parseBooleanField(data.get("isPublic"), "isPublic");
   const trackId = parseSpotifyTrackId(data.get("trackId"));
-  const createdBy = resolveCreator(user, parseOptionalId(data.get("userId"), "userId"));
+  const createdBy = resolveCreator(
+    user,
+    parseOptionalId(data.get("userId"), "userId"),
+  );
 
   if (!file) throw error(400, "file es obligatorio");
   if (!name) throw error(400, "name es obligatorio");
@@ -77,7 +84,7 @@ export const POST: RequestHandler = async ({ request, locals }) => {
           createdAt: parseCreatedAt(data.get("createdAt")),
         },
         include: finalizedInclude,
-      })
+      }),
     );
 
     return ok({ frameFinalized, message: "Carta creada", url });

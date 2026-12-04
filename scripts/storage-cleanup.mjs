@@ -21,7 +21,8 @@ import { getStorage } from "firebase-admin/storage";
 const APP_FOLDERS = ["frame_designs/", "frames_finalized/"];
 const DOWNLOAD_HOST = "firebasestorage.googleapis.com";
 
-const USAGE = "Uso: npm run storage:clean:dev [-- --delete [--yes] [--min-age-hours=24]]";
+const USAGE =
+  "Uso: npm run storage:clean:dev [-- --delete [--yes] [--min-age-hours=24]]";
 
 function fail(message) {
   console.error(message);
@@ -38,7 +39,8 @@ for (const arg of args) {
   else if (arg === "--yes") skipConfirm = true;
   else if (arg.startsWith("--min-age-hours=")) {
     minAgeHours = Number(arg.split("=")[1]);
-    if (!Number.isFinite(minAgeHours) || minAgeHours < 1) fail("--min-age-hours debe ser un número ≥ 1");
+    if (!Number.isFinite(minAgeHours) || minAgeHours < 1)
+      fail("--min-age-hours debe ser un número ≥ 1");
   } else fail(USAGE);
 }
 
@@ -46,14 +48,30 @@ for (const arg of args) {
 const projectId = process.env.VITE_FIREBASE_PROJECT_ID;
 const bucketName = process.env.VITE_FIREBASE_STORAGE_BUCKET;
 const clientEmail = process.env.FIREBASE_ADMIN_CLIENT_EMAIL;
-const privateKey = process.env.FIREBASE_ADMIN_PRIVATE_KEY?.replace(/\\n/g, "\n");
-if (!projectId || !bucketName || !clientEmail || !privateKey || !process.env.DATABASE_URL) {
-  fail("Faltan variables de entorno. Ejecuta el script con npm run storage:clean:dev o storage:clean:prod.");
+const privateKey = process.env.FIREBASE_ADMIN_PRIVATE_KEY?.replace(
+  /\\n/g,
+  "\n",
+);
+if (
+  !projectId ||
+  !bucketName ||
+  !clientEmail ||
+  !privateKey ||
+  !process.env.DATABASE_URL
+) {
+  fail(
+    "Faltan variables de entorno. Ejecuta el script con npm run storage:clean:dev o storage:clean:prod.",
+  );
 }
 
-const app = initializeApp({ credential: cert({ projectId, clientEmail, privateKey }), projectId });
+const app = initializeApp({
+  credential: cert({ projectId, clientEmail, privateKey }),
+  projectId,
+});
 const bucket = getStorage(app).bucket(bucketName);
-const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL }) });
+const prisma = new PrismaClient({
+  adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL }),
+});
 
 /** Copia de storagePathFromUrl de src/lib/server/storage.ts. */
 function storagePathFromUrl(url) {
@@ -64,7 +82,8 @@ function storagePathFromUrl(url) {
   } catch {
     return null;
   }
-  if (parsed.protocol !== "https:" || parsed.hostname !== DOWNLOAD_HOST) return null;
+  if (parsed.protocol !== "https:" || parsed.hostname !== DOWNLOAD_HOST)
+    return null;
   const match = parsed.pathname.match(/^\/v0\/b\/([^/]+)\/o\/([^/]+)$/);
   if (!match || match[1] !== bucket.name) return null;
   try {
@@ -80,8 +99,11 @@ const day = (iso) => (iso ? iso.slice(0, 10) : "?");
 async function softDeleteInfo() {
   try {
     const [metadata] = await bucket.getMetadata();
-    const seconds = Number(metadata.softDeletePolicy?.retentionDurationSeconds ?? 0);
-    if (seconds > 0) return `activada (${Math.round(seconds / 86400)} días para recuperar un borrado)`;
+    const seconds = Number(
+      metadata.softDeletePolicy?.retentionDurationSeconds ?? 0,
+    );
+    if (seconds > 0)
+      return `activada (${Math.round(seconds / 86400)} días para recuperar un borrado)`;
     return "DESACTIVADA: lo que se borre no se podrá recuperar";
   } catch (err) {
     return `no se pudo consultar (${err.code ?? err.message})`;
@@ -113,22 +135,37 @@ async function main() {
 
   // Archivos que hay en Storage
   const [files] = await bucket.getFiles();
-  const appFiles = files.filter((file) => APP_FOLDERS.some((folder) => file.name.startsWith(folder)));
-  const otherFiles = files.filter((file) => !appFiles.includes(file) && !file.name.endsWith("/"));
+  const appFiles = files.filter((file) =>
+    APP_FOLDERS.some((folder) => file.name.startsWith(folder)),
+  );
+  const otherFiles = files.filter(
+    (file) => !appFiles.includes(file) && !file.name.endsWith("/"),
+  );
   const existing = new Set(files.map((file) => file.name));
-  const appBytes = appFiles.reduce((sum, file) => sum + Number(file.metadata.size ?? 0), 0);
-  console.log(`Storage:  ${appFiles.length} archivos en las carpetas de la app (${mb(appBytes)})`);
-  if (otherFiles.length) console.log(`          ${otherFiles.length} archivos en otras carpetas (no se tocan)`);
+  const appBytes = appFiles.reduce(
+    (sum, file) => sum + Number(file.metadata.size ?? 0),
+    0,
+  );
+  console.log(
+    `Storage:  ${appFiles.length} archivos en las carpetas de la app (${mb(appBytes)})`,
+  );
+  if (otherFiles.length)
+    console.log(
+      `          ${otherFiles.length} archivos en otras carpetas (no se tocan)`,
+    );
 
   // Huérfanas
   const cutoff = Date.now() - minAgeHours * 3600 * 1000;
   const orphans = appFiles.filter((file) => !referenced.has(file.name));
-  const orphanBytes = orphans.reduce((sum, file) => sum + Number(file.metadata.size ?? 0), 0);
+  const orphanBytes = orphans.reduce(
+    (sum, file) => sum + Number(file.metadata.size ?? 0),
+    0,
+  );
   console.log(`\nHuérfanas: ${orphans.length} (${mb(orphanBytes)})`);
   for (const file of orphans) {
     const recent = Date.parse(file.metadata.timeCreated ?? "") > cutoff;
     console.log(
-      `  ${file.name}  ${mb(Number(file.metadata.size ?? 0))}  ${day(file.metadata.timeCreated)}${recent ? `  (menos de ${minAgeHours} h, se conserva)` : ""}`
+      `  ${file.name}  ${mb(Number(file.metadata.size ?? 0))}  ${day(file.metadata.timeCreated)}${recent ? `  (menos de ${minAgeHours} h, se conserva)` : ""}`,
     );
   }
 
@@ -138,20 +175,28 @@ async function main() {
     return path && !existing.has(path);
   });
   if (broken.length) {
-    console.log(`\nRegistros cuya imagen ya no existe en Storage: ${broken.length}`);
-    for (const row of broken) console.log(`  ${row.kind} ${row.id} → ${storagePathFromUrl(row.url)}`);
+    console.log(
+      `\nRegistros cuya imagen ya no existe en Storage: ${broken.length}`,
+    );
+    for (const row of broken)
+      console.log(`  ${row.kind} ${row.id} → ${storagePathFromUrl(row.url)}`);
   }
   if (external.length) {
-    console.log(`\nRegistros con la imagen en otra web (no se tocan): ${external.length}`);
-    for (const row of external) console.log(`  ${row.kind} ${row.id} → ${new URL(row.url).hostname}`);
+    console.log(
+      `\nRegistros con la imagen en otra web (no se tocan): ${external.length}`,
+    );
+    for (const row of external)
+      console.log(`  ${row.kind} ${row.id} → ${new URL(row.url).hostname}`);
   }
 
-  const deletable = orphans.filter((file) => Date.parse(file.metadata.timeCreated ?? "") <= cutoff);
+  const deletable = orphans.filter(
+    (file) => Date.parse(file.metadata.timeCreated ?? "") <= cutoff,
+  );
   if (!shouldDelete) {
     console.log(
       deletable.length
         ? `\nNo se ha borrado nada. Para borrar las ${deletable.length} huérfanas con más de ${minAgeHours} h, añade -- --delete`
-        : "\nNo hay nada que borrar."
+        : "\nNo hay nada que borrar.",
     );
     return;
   }
@@ -161,9 +206,12 @@ async function main() {
   }
 
   if (!skipConfirm) {
-    const rl = createInterface({ input: process.stdin, output: process.stderr });
+    const rl = createInterface({
+      input: process.stdin,
+      output: process.stderr,
+    });
     const answer = await rl.question(
-      `\nVas a borrar ${deletable.length} archivos de ${bucket.name}. Escribe "${projectId}" para confirmar: `
+      `\nVas a borrar ${deletable.length} archivos de ${bucket.name}. Escribe "${projectId}" para confirmar: `,
     );
     rl.close();
     if (answer.trim() !== projectId) fail("Cancelado: no se ha borrado nada.");
@@ -173,8 +221,12 @@ async function main() {
   for (const file of deletable) {
     // Se vuelve a comprobar justo antes de borrar, por si se ha creado un registro con esa imagen.
     const stillUsed = await Promise.all([
-      prisma.frame_designs.count({ where: { url: { contains: encodeURIComponent(file.name) } } }),
-      prisma.frames_finalized.count({ where: { url: { contains: encodeURIComponent(file.name) } } }),
+      prisma.frame_designs.count({
+        where: { url: { contains: encodeURIComponent(file.name) } },
+      }),
+      prisma.frames_finalized.count({
+        where: { url: { contains: encodeURIComponent(file.name) } },
+      }),
     ]);
     if (stillUsed[0] + stillUsed[1] > 0) {
       console.log(`  se conserva (ahora se usa): ${file.name}`);

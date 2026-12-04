@@ -3,7 +3,11 @@ import type { RequestHandler } from "./$types";
 import prisma from "$lib/prisma";
 import { ok, optionalString, rethrow } from "$lib/server/http";
 import { requireUser } from "$lib/server/permissions";
-import { assertUserNameFree, generateUserName, parseProfileFields } from "$lib/server/users";
+import {
+  assertUserNameFree,
+  generateUserName,
+  parseProfileFields,
+} from "$lib/server/users";
 
 /**
  * Directorio de usuarios (requiere sesión). Sirve para encontrar el `id` del destinatario de una carta.
@@ -33,7 +37,8 @@ export const GET: RequestHandler = async ({ locals }) => {
  */
 export const POST: RequestHandler = async ({ request, locals }) => {
   const session = locals.user;
-  if (!session) throw error(401, "Inicia sesión en Firebase antes de registrarte");
+  if (!session)
+    throw error(401, "Inicia sesión en Firebase antes de registrarte");
   if (session.id !== null) throw error(409, "Este usuario ya está registrado");
 
   const data = await request.formData();
@@ -42,7 +47,10 @@ export const POST: RequestHandler = async ({ request, locals }) => {
   if (!email) throw error(400, "email es obligatorio");
 
   try {
-    const emailTaken = await prisma.user.findUnique({ where: { email }, select: { id: true } });
+    const emailTaken = await prisma.user.findUnique({
+      where: { email },
+      select: { id: true },
+    });
     if (emailTaken) throw error(409, "Ya existe un usuario con ese email");
 
     let userName: string;
@@ -50,7 +58,9 @@ export const POST: RequestHandler = async ({ request, locals }) => {
       await assertUserNameFree(profile.userName);
       userName = profile.userName;
     } else {
-      userName = await generateUserName(profile.name ?? session.name ?? email.split("@")[0]);
+      userName = await generateUserName(
+        profile.name ?? session.name ?? email.split("@")[0],
+      );
     }
 
     const user = await prisma.user.create({

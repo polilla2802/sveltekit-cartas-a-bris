@@ -43,17 +43,17 @@ ADMIN_UIDS=
 
 ## Scripts útiles
 
-| Comando | Qué hace |
-|---|---|
-| `npm run dev` | Servidor de desarrollo |
-| `npm run build` / `npm run preview` | Build de producción y vista previa |
-| `npm run check` | Chequeo de tipos (svelte-check) |
-| `npm run token:dev -- tu@email.com` | ID token de Firebase para usar la API desde Postman/curl |
-| `npm run token:dev -- --google tu@gmail.com` | Lo mismo para cuentas de Google (usa la cuenta de servicio) |
-| `npm run storage:clean:dev` | Lista las imágenes de Storage que ya no usa nadie (`-- --delete` para borrarlas) |
-| `npm run prisma:migrate:dev -- --name x` | Crea y aplica una migración en dev |
-| `npm run prisma:migrate:prod` | Aplica las migraciones en producción |
-| `npm run prisma:seed:dev` | Carga los datos de ejemplo |
+| Comando                                      | Qué hace                                                                         |
+| -------------------------------------------- | -------------------------------------------------------------------------------- |
+| `npm run dev`                                | Servidor de desarrollo                                                           |
+| `npm run build` / `npm run preview`          | Build de producción y vista previa                                               |
+| `npm run check`                              | Chequeo de tipos (svelte-check)                                                  |
+| `npm run token:dev -- tu@email.com`          | ID token de Firebase para usar la API desde Postman/curl                         |
+| `npm run token:dev -- --google tu@gmail.com` | Lo mismo para cuentas de Google (usa la cuenta de servicio)                      |
+| `npm run storage:clean:dev`                  | Lista las imágenes de Storage que ya no usa nadie (`-- --delete` para borrarlas) |
+| `npm run prisma:migrate:dev -- --name x`     | Crea y aplica una migración en dev                                               |
+| `npm run prisma:migrate:prod`                | Aplica las migraciones en producción                                             |
+| `npm run prisma:seed:dev`                    | Carga los datos de ejemplo                                                       |
 
 ## Crear cartas y diseños
 
@@ -72,7 +72,7 @@ Todos los endpoints y sus permisos están en [DOCUMENTACION.md § 7](DOCUMENTACI
 
 ## Despliegue
 
-**Vercel**, con `@sveltejs/adapter-vercel` y runtime `nodejs22.x` (ver `svelte.config.js`). Cada push a `main` despliega producción. Las variables de entorno se configuran en *Settings → Environment Variables* del proyecto en Vercel.
+**Vercel**, con `@sveltejs/adapter-vercel` y runtime `nodejs22.x` (ver `svelte.config.js`). Cada push a `main` despliega producción. Las variables de entorno se configuran en _Settings → Environment Variables_ del proyecto en Vercel.
 
 Si cambias la versión de Node en Vercel, cambia también `runtime` en `svelte.config.js`.
 

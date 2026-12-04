@@ -3,12 +3,18 @@ import { Prisma } from "$lib/server/generated/prisma/client";
 import { bigIntToString } from "$utils/bigIntToString";
 
 /** Respuesta JSON convirtiendo los BigInt (ids) a string. */
-export function ok(body: Record<string, unknown>, init?: ResponseInit): Response {
+export function ok(
+  body: Record<string, unknown>,
+  init?: ResponseInit,
+): Response {
   return json(JSON.parse(JSON.stringify(body, bigIntToString)), init);
 }
 
 /** Convierte un parámetro de ruta en id BigInt; 400 si no es un número entero positivo. */
-export function parseId(value: string | undefined | null, label = "id"): bigint {
+export function parseId(
+  value: string | undefined | null,
+  label = "id",
+): bigint {
   if (!value || !/^\d+$/.test(value)) {
     throw error(400, `${label} inválido`);
   }
@@ -16,12 +22,18 @@ export function parseId(value: string | undefined | null, label = "id"): bigint 
 }
 
 /** Igual que parseId pero para campos opcionales de un formulario. */
-export function parseOptionalId(value: FormDataEntryValue | null, label: string): bigint | undefined {
+export function parseOptionalId(
+  value: FormDataEntryValue | null,
+  label: string,
+): bigint | undefined {
   if (value === null || value === "") return undefined;
   return parseId(value.toString(), label);
 }
 
-export function parseBooleanField(value: FormDataEntryValue | null, label: string): boolean | undefined {
+export function parseBooleanField(
+  value: FormDataEntryValue | null,
+  label: string,
+): boolean | undefined {
   if (value === null || value === "") return undefined;
   const normalized = value.toString().toLowerCase();
   if (normalized === "true") return true;
@@ -30,7 +42,9 @@ export function parseBooleanField(value: FormDataEntryValue | null, label: strin
 }
 
 /** createdAt opcional en milisegundos desde epoch. */
-export function parseCreatedAt(value: FormDataEntryValue | null): Date | undefined {
+export function parseCreatedAt(
+  value: FormDataEntryValue | null,
+): Date | undefined {
   if (value === null || value === "") return undefined;
   const date = new Date(Number(value));
   if (isNaN(date.getTime())) {
@@ -39,7 +53,9 @@ export function parseCreatedAt(value: FormDataEntryValue | null): Date | undefin
   return date;
 }
 
-export function optionalString(value: FormDataEntryValue | null): string | undefined {
+export function optionalString(
+  value: FormDataEntryValue | null,
+): string | undefined {
   if (value === null) return undefined;
   const text = value.toString().trim();
   return text === "" ? undefined : text;
@@ -58,8 +74,10 @@ export function rethrow(err: unknown, fallback: string): never {
 
   if (err instanceof Prisma.PrismaClientKnownRequestError) {
     if (err.code === "P2025") throw error(404, "Registro no encontrado");
-    if (err.code === "P2002") throw error(409, "Ya existe un registro con esos datos únicos");
-    if (err.code === "P2003") throw error(409, "Operación bloqueada por registros relacionados");
+    if (err.code === "P2002")
+      throw error(409, "Ya existe un registro con esos datos únicos");
+    if (err.code === "P2003")
+      throw error(409, "Operación bloqueada por registros relacionados");
   }
 
   console.error(err);

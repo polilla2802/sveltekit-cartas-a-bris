@@ -2,14 +2,10 @@
   "hosting": {
     "site": "cartas-a-brisa",
     "source": ".",
-    "ignore": [
-      "firebase.json",
-      "**/.*",
-      "**/node_modules/**"
-    ],
+    "ignore": ["firebase.json", "**/.*", "**/node_modules/**"],
     "frameworksBackend": {
       "region": "us-central1",
-      "maxInstances":1
+      "maxInstances": 1
     }
   },
   "storage": {

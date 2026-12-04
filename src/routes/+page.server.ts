@@ -5,7 +5,9 @@ export const load: PageServerLoad = async ({ fetch }) => {
   try {
     const response = await fetch(`/api/frames/finalized/public`);
     if (!response.ok) {
-      throw new Error(`Failed to fetch Public Frames Finalized (${response.status})`);
+      throw new Error(
+        `Failed to fetch Public Frames Finalized (${response.status})`,
+      );
     }
 
     // La API ya las devuelve ordenadas por fecha (más recientes primero).

@@ -10,7 +10,11 @@ import {
   parseOptionalId,
   rethrow,
 } from "$lib/server/http";
-import { canSeeFinalized, finalizedInclude, requireOwner } from "$lib/server/permissions";
+import {
+  canSeeFinalized,
+  finalizedInclude,
+  requireOwner,
+} from "$lib/server/permissions";
 import {
   assertUsableDesign,
   assertUserExists,
@@ -48,7 +52,9 @@ export const PUT: RequestHandler = async ({ params, request, locals }) => {
   const data = await request.formData();
 
   try {
-    const existing = await prisma.frames_finalized.findUnique({ where: { id } });
+    const existing = await prisma.frames_finalized.findUnique({
+      where: { id },
+    });
     if (!existing) throw error(404, "Carta no encontrada");
     const user = requireOwner(locals, existing.createdBy);
 
@@ -57,12 +63,17 @@ export const PUT: RequestHandler = async ({ params, request, locals }) => {
       await assertUsableDesign(user, designId);
     }
 
-    const createdFor = parseOptionalId(data.get("createdForId"), "createdForId");
-    if (createdFor !== undefined) await assertUserExists(createdFor, "createdForId");
+    const createdFor = parseOptionalId(
+      data.get("createdForId"),
+      "createdForId",
+    );
+    if (createdFor !== undefined)
+      await assertUserExists(createdFor, "createdForId");
 
     const createdBy = parseOptionalId(data.get("userId"), "userId");
     if (createdBy !== undefined && createdBy !== existing.createdBy) {
-      if (!user.isAdmin) throw error(403, "Solo un admin puede cambiar el autor");
+      if (!user.isAdmin)
+        throw error(403, "Solo un admin puede cambiar el autor");
       await assertUserExists(createdBy, "userId");
     }
 
@@ -83,9 +94,10 @@ export const PUT: RequestHandler = async ({ params, request, locals }) => {
           createdAt: parseCreatedAt(data.get("createdAt")),
         },
         include: finalizedInclude,
-      })
+      }),
     );
-    if (image && image.url !== existing.url) await deleteUnusedImages([existing.url]);
+    if (image && image.url !== existing.url)
+      await deleteUnusedImages([existing.url]);
 
     return ok({ message: "Carta actualizada", frameFinalized });
   } catch (err) {

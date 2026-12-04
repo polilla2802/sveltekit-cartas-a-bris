@@ -234,3 +234,54 @@ export async function imageDownloadUrl(
     });
   return signed;
 }
+
+/** Vercel no deja responder más de 4,5 MB desde una función. */
+const INLINE_MAX_BYTES = 4 * 1024 * 1024;
+
+/**
+ * Respuesta con los bytes de la imagen servidos desde nuestro dominio. La usa el editor: un <canvas>
+ * con una imagen de otro origen sin CORS no se puede exportar. `413` si pasa de 4 MB.
+ */
+export async function inlineImageResponse(
+  url: string,
+  isPublic: boolean,
+): Promise<Response> {
+  let bytes: Uint8Array;
+  const path = storagePathFromUrl(url);
+  if (path) {
+    const file = adminStorage.bucket().file(path);
+    const [exists] = await file.exists();
+    if (!exists) throw error(404, "La imagen ya no existe");
+    const [metadata] = await file.getMetadata();
+    if (Number(metadata.size) > INLINE_MAX_BYTES)
+      throw error(
+        413,
+        "La imagen es demasiado grande para el editor (máx. 4 MB)",
+      );
+    [bytes] = await file.download();
+  } else {
+    // Registros antiguos con la imagen en otra web: se descarga con las mismas protecciones.
+    try {
+      ({ bytes } = await downloadImage(url));
+    } catch (err) {
+      if (err instanceof ImageImportError) throw error(502, err.message);
+      throw err;
+    }
+    if (bytes.byteLength > INLINE_MAX_BYTES)
+      throw error(
+        413,
+        "La imagen es demasiado grande para el editor (máx. 4 MB)",
+      );
+  }
+
+  const type = detectImageType(bytes);
+  if (!type) throw error(502, "El archivo guardado no es una imagen válida");
+  return new Response(bytes as BodyInit, {
+    headers: {
+      "Content-Type": type.mime,
+      "Content-Length": String(bytes.byteLength),
+      "Cache-Control": `${isPublic ? "public" : "private"}, max-age=3600`,
+      "X-Content-Type-Options": "nosniff",
+    },
+  });
+}

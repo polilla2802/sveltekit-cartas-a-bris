@@ -55,6 +55,7 @@
     "@prisma/adapter-pg": "^7.10.1",
     "@prisma/client": "^7.10.1",
     "dotenv": "^16.4.5",
+    "fabric": "^7.4.0",
     "firebase": "^13.4.0",
     "firebase-admin": "^14.5.1",
     "pg": "^8.23.1",

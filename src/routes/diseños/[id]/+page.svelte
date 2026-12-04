@@ -136,8 +136,11 @@
     <Welcome title={data.frameDesign.name ?? "Diseño"} />
     <div class="page-actions">
       {#if $authState.user}
+        <a href={`/mis-cartas/editor?designId=${data.frameDesign.id}`}
+          >Crear carta en el editor</a
+        >
         <a href={`/mis-cartas/nueva?designId=${data.frameDesign.id}`}
-          >Usar en una carta</a
+          >Subir carta con este diseño</a
         >
       {/if}
       {#if isOwner}

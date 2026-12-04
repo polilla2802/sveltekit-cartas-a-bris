@@ -16,13 +16,13 @@
 
   // Set up navigation event listeners
   beforeNavigate(({ shallow, type }) => {
-    if (shallow && type === 'goto') return;
+    if (shallow && type === "goto") return;
 
     loading = true;
   });
 
   afterNavigate(({ shallow, type }) => {
-    if (shallow && type === 'goto') return;
+    if (shallow && type === "goto") return;
 
     loading = false;
   });
@@ -38,10 +38,7 @@
   <!-- Open Graph / Facebook -->
   <meta property="og:type" content="website" />
 
-  <meta
-    property="og:title"
-    content="Cartas a Bris - Inicio"
-  />
+  <meta property="og:title" content="Cartas a Bris - Inicio" />
 
   <meta
     property="og:description"
@@ -56,10 +53,7 @@
   <!-- Twitter -->
   <meta name="twitter:card" content="summary_large_image" />
 
-  <meta
-    name="twitter:title"
-    content="Cartas a Bris - Inicio"
-  />
+  <meta name="twitter:title" content="Cartas a Bris - Inicio" />
 
   <meta
     name="twitter:description"
@@ -71,7 +65,7 @@
   />
 </svelte:head>
 
-<Welcome title={title} />
+<Welcome {title} />
 
 {#if loading}
   <!-- Render a loader while fetching data -->
@@ -80,8 +74,8 @@
   <div class="grid grid-cols-2 gap-4 pt-4 md:grid-cols-3 lg:grid-cols-5">
     {#each data.framesFinalized as frameFinalized}
       <FrameFinalized
-        frameFinalized={frameFinalized}
-        baseUrl={baseUrl}
+        {frameFinalized}
+        {baseUrl}
         isSingle={false}
         qrCode={null}
       />

@@ -20,7 +20,9 @@
 		"prisma:reset:dev": "dotenv -e .env.development -- prisma migrate reset",
 		"prisma:reset:prod": "dotenv -e .env.production -- prisma migrate reset",
 		"prisma:seed:dev": "dotenv -e .env.development -- tsx prisma/seed.ts",
-		"prisma:seed:prod": "dotenv -e .env.production -- tsx prisma/seed.ts"
+		"prisma:seed:prod": "dotenv -e .env.production -- tsx prisma/seed.ts",
+		"token:dev": "dotenv -e .env.development -- node scripts/get-id-token.mjs",
+		"token:prod": "dotenv -e .env.production -- node scripts/get-id-token.mjs"
 	},
 	"devDependencies": {
 		"@iconify/svelte": "^4.0.2",

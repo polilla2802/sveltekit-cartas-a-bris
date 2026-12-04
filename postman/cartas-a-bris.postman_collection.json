@@ -638,7 +638,7 @@
                 }
               ]
             },
-            "description": "🌐 Si es pública. Si es privada y no eres autor ni destinatario → 403. Respuesta: `{ frameFinalized }`.\n\nActiva `k` para probar el enlace secreto (sin token de sesión: pon *No Auth* en la pestaña Authorization)."
+            "description": "🌐 Si es pública. Si es privada y no eres autor ni destinatario → 403. Respuesta: `{ frameFinalized }`.\n\nActiva `k` para probar el enlace secreto (sin token de sesión: pon *No Auth* en la pestaña Authorization).\n\nAl autor también le devuelve `hasEditorState` (true si se puede abrir en el editor)."
           }
         },
         {
@@ -718,6 +718,13 @@
                   "disabled": true
                 },
                 {
+                  "key": "editorState",
+                  "value": "{\"version\":1,\"width\":1600,\"height\":1200,\"objects\":[{\"type\":\"IText\",\"text\":\"Feliz aniversario\",\"left\":800,\"top\":200,\"fontSize\":96,\"fill\":\"#2f4858\",\"fontFamily\":\"Dancing Script\",\"originX\":\"center\",\"originY\":\"center\"}]}",
+                  "type": "text",
+                  "description": "Estado del editor en JSON para poder volver a editarla (opcional): `version` 1, `width` y `height` (≤ 4000) y `objects` (máx. 300; solo textos e imágenes en data:image/...;base64). Máx. 1,5 MB",
+                  "disabled": true
+                },
+                {
                   "key": "createdAt",
                   "value": "",
                   "type": "text",
@@ -751,6 +758,20 @@
           ]
         },
         {
+          "name": "Estado del editor de una carta",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/frames/finalized/{{frameId}}/editor",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "frames", "finalized", "{{frameId}}", "editor"]
+            },
+            "description": "🔒 Solo el autor o un admin. Devuelve los datos básicos de la carta y `editorState` (objetos de Fabric.js) para volver a abrirla en el editor (`/mis-cartas/editor?cardId=`).\n\n`404` si la carta no se hizo con el editor o si su imagen se cambió después fuera de él. *Ver carta* indica al autor si tiene estado con `hasEditorState`."
+          },
+          "response": []
+        },
+        {
           "name": "Editar carta",
           "request": {
             "method": "PUT",
@@ -760,7 +781,7 @@
               "host": ["{{baseUrl}}"],
               "path": ["api", "frames", "finalized", "{{frameId}}"]
             },
-            "description": "🔒 Solo el autor o un admin. Todos los campos son opcionales: activa los que quieras cambiar.\n\nPara cambiar la imagen: activa `file` (subir archivo) **o** `url` (enlace https; el servidor guarda una copia), no los dos.",
+            "description": "🔒 Solo el autor o un admin. Todos los campos son opcionales: activa los que quieras cambiar.\n\nPara cambiar la imagen: activa `file` (subir archivo) **o** `url` (enlace https; el servidor guarda una copia), no los dos.\n\nSi la carta se hizo con el editor, cambiar la imagen sin enviar `editorState` borra su estado y ya no se podrá abrir en el editor.",
             "body": {
               "mode": "formdata",
               "formdata": [
@@ -811,6 +832,13 @@
                   "value": "",
                   "type": "text",
                   "description": "Id o enlace de Spotify",
+                  "disabled": true
+                },
+                {
+                  "key": "editorState",
+                  "value": "{\"version\":1,\"width\":1600,\"height\":1200,\"objects\":[{\"type\":\"IText\",\"text\":\"Feliz aniversario\",\"left\":800,\"top\":200,\"fontSize\":96,\"fill\":\"#2f4858\",\"fontFamily\":\"Dancing Script\",\"originX\":\"center\",\"originY\":\"center\"}]}",
+                  "type": "text",
+                  "description": "Nuevo estado del editor (mismo formato que al crear). Vacío lo borra. Si cambias la imagen sin enviarlo, se borra",
                   "disabled": true
                 },
                 {

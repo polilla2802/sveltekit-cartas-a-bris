@@ -78,6 +78,15 @@
 {:else if !isOwner}
   <p class="text-center">Solo el autor puede editar esta carta.</p>
 {:else}
+  {#if item.hasEditorState}
+    <div class="page-actions">
+      <a href={`/mis-cartas/editor?cardId=${item.id}`}>Abrir en el editor</a>
+    </div>
+    <p class="text-center text-sm">
+      Si cambias aquí la imagen, la carta ya no se podrá volver a abrir en el
+      editor.
+    </p>
+  {/if}
   <CardForm card={item} onsaved={(saved) => goto(`/finalizado/${saved.id}`)} />
 
   <div class="danger-zone">

@@ -5,6 +5,7 @@
   import FrameFinalized from "#lib/components/frames/FrameFinalized.svelte";
   import Welcome from "#lib/components/messages/Welcome.svelte";
   import { authState } from "#lib/firebase/session.ts";
+  import { getAppUser } from "#lib/firebase/appUser.ts";
   import type { PageData } from "./$types";
 
   interface Props {
@@ -16,13 +17,13 @@
   let loading = $state(false);
 
   beforeNavigate(({ shallow, type }) => {
-    if (shallow && type === 'goto') return;
+    if (shallow && type === "goto") return;
 
     loading = true;
   });
 
   afterNavigate(({ shallow, type }) => {
-    if (shallow && type === 'goto') return;
+    if (shallow && type === "goto") return;
 
     loading = false;
   });
@@ -33,6 +34,18 @@
     data.forbidden &&
       (!$authState.ready || ($authState.user?.uid ?? null) !== data.sessionUid),
   );
+  // Botón "Editar" solo para el autor (el servidor vuelve a comprobarlo al guardar).
+  let isOwner = $state(false);
+  $effect(() => {
+    const uid = $authState.user?.uid;
+    const createdBy = data.frameFinalized?.createdBy;
+    isOwner = false;
+    if (uid && createdBy) {
+      getAppUser(uid)
+        .then((user) => (isOwner = user?.id === createdBy))
+        .catch(() => {});
+    }
+  });
 </script>
 
 <svelte:head>
@@ -45,10 +58,7 @@
   <!-- Open Graph / Facebook -->
   <meta property="og:type" content="website" />
 
-  <meta
-    property="og:title"
-    content={data.frameFinalized?.name ?? "Carta"}
-  />
+  <meta property="og:title" content={data.frameFinalized?.name ?? "Carta"} />
 
   <meta
     property="og:description"
@@ -60,10 +70,7 @@
   <!-- Twitter -->
   <meta name="twitter:card" content="summary_large_image" />
 
-  <meta
-    name="twitter:title"
-    content={data.frameFinalized?.name ?? "Carta"}
-  />
+  <meta name="twitter:title" content={data.frameFinalized?.name ?? "Carta"} />
 
   <meta
     name="twitter:description"
@@ -105,10 +112,15 @@
       ></iframe>
     {/if}
     <Welcome title={data.frameFinalized.name ?? "Carta"} />
+    <div class="page-actions">
+      {#if isOwner}
+        <a href={`/finalizado/${data.frameFinalized.id}/editar`}>Editar</a>
+      {/if}
+    </div>
     <div class="frame-single-container">
       <FrameFinalized
         frameFinalized={data.frameFinalized}
-        baseUrl={baseUrl}
+        {baseUrl}
         isSingle={true}
         qrCode={data.qrCode}
       />

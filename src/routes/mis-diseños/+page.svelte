@@ -5,7 +5,10 @@
   import { apiFetch, readApiError } from "#lib/api.ts";
   import { authState } from "#lib/firebase/session.ts";
   import { getUserByUid } from "#utils/getUserByUid.ts";
-  import type { FrameDesignsData, FrameDesign as Item } from "#lib/types/frame.ts";
+  import type {
+    FrameDesignsData,
+    FrameDesign as Item,
+  } from "#lib/types/frame.ts";
 
   const title: string = "Mis Diseños";
   const baseUrl: string = page.url.origin;
@@ -53,6 +56,12 @@
 </script>
 
 <Welcome {title}></Welcome>
+
+{#if $authState.user}
+  <div class="page-actions">
+    <a href="/mis-diseños/nuevo">Nuevo diseño</a>
+  </div>
+{/if}
 
 {#if !$authState.ready}
   <p>Cargando Diseños...</p>

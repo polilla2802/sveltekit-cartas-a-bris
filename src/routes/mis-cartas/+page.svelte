@@ -57,6 +57,12 @@
 
 <Welcome {title}></Welcome>
 
+{#if $authState.user}
+  <div class="page-actions">
+    <a href="/mis-cartas/nueva">Subir carta</a>
+  </div>
+{/if}
+
 {#if !$authState.ready}
   <p>Cargando Cartas...</p>
 {:else if $authState.user == null}

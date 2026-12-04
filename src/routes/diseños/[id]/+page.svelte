@@ -5,6 +5,7 @@
   import FrameDesign from "#lib/components/frames/FrameDesign.svelte";
   import Welcome from "#lib/components/messages/Welcome.svelte";
   import { authState } from "#lib/firebase/session.ts";
+  import { getAppUser } from "#lib/firebase/appUser.ts";
   import type { PageData } from "./$types";
 
   interface Props {
@@ -16,13 +17,13 @@
   let loading = $state(false);
 
   beforeNavigate(({ shallow, type }) => {
-    if (shallow && type === 'goto') return;
+    if (shallow && type === "goto") return;
 
     loading = true;
   });
 
   afterNavigate(({ shallow, type }) => {
-    if (shallow && type === 'goto') return;
+    if (shallow && type === "goto") return;
 
     loading = false;
   });
@@ -33,6 +34,18 @@
     data.forbidden &&
       (!$authState.ready || ($authState.user?.uid ?? null) !== data.sessionUid),
   );
+  // Botón "Editar" solo para el autor (el servidor vuelve a comprobarlo al guardar).
+  let isOwner = $state(false);
+  $effect(() => {
+    const uid = $authState.user?.uid;
+    const createdBy = data.frameDesign?.createdBy;
+    isOwner = false;
+    if (uid && createdBy) {
+      getAppUser(uid)
+        .then((user) => (isOwner = user?.id === createdBy))
+        .catch(() => {});
+    }
+  });
 </script>
 
 <svelte:head>
@@ -45,10 +58,7 @@
   <!-- Open Graph / Facebook -->
   <meta property="og:type" content="website" />
 
-  <meta
-    property="og:title"
-    content={data.frameDesign?.name ?? "Diseño"}
-  />
+  <meta property="og:title" content={data.frameDesign?.name ?? "Diseño"} />
 
   <meta
     property="og:description"
@@ -60,10 +70,7 @@
   <!-- Twitter -->
   <meta name="twitter:card" content="summary_large_image" />
 
-  <meta
-    name="twitter:title"
-    content={data.frameDesign?.name ?? "Diseño"}
-  />
+  <meta name="twitter:title" content={data.frameDesign?.name ?? "Diseño"} />
 
   <meta
     name="twitter:description"
@@ -91,10 +98,20 @@
     </div>
   {:else if data.frameDesign}
     <Welcome title={data.frameDesign.name ?? "Diseño"} />
+    <div class="page-actions">
+      {#if $authState.user}
+        <a href={`/mis-cartas/nueva?designId=${data.frameDesign.id}`}
+          >Usar en una carta</a
+        >
+      {/if}
+      {#if isOwner}
+        <a href={`/diseños/${data.frameDesign.id}/editar`}>Editar</a>
+      {/if}
+    </div>
     <div class="frame-single-container">
       <FrameDesign
         frameDesign={data.frameDesign}
-        baseUrl={baseUrl}
+        {baseUrl}
         isSingle={true}
         qrCode={data.qrCode}
       />

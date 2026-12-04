@@ -24,7 +24,7 @@ export const load: PageServerLoad = async ({ params, fetch, url }) => {
     }
 
     const { frameDesign }: { frameDesign: FrameDesign } = await response.json();
-    const qrCode = getQRCodeImage(url.origin, id, FrameTypes.designs);
+    const qrCode = await getQRCodeImage(url.origin, id, FrameTypes.designs);
 
     return { frameDesign, forbidden: false, error: null, qrCode };
   } catch (error) {

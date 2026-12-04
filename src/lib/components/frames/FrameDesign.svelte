@@ -100,9 +100,7 @@
 {#if isSingle}
   {#if qrCode !== null && qrCode !== ""}
     <div class="qr-container">
-      <a href={qrCode} class="frame-link">
-        <img src={qrCode} alt="QR code" loading="lazy" />
-      </a>
+      <img src={qrCode} alt="Código QR con el enlace a esta página" />
     </div>
   {/if}
 {/if}

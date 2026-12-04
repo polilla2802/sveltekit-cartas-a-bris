@@ -13,7 +13,7 @@
 
 Cada diseño y cada carta puede ser **pública** (aparece en las galerías) o **privada**. Una carta privada solo la ven su autor y su destinatario. Un diseño privado solo lo ve su autor.
 
-> **Importante:** la web **no tiene UI para crear diseños o cartas**. Se crean llamando a la API (`POST /api/frames/designs` y `POST /api/frames/finalized`) con `multipart/form-data` y un **token de Firebase**, por ejemplo desde Postman o `curl` (ver la [sección 7.4](#74-ejemplo-crear-una-carta-desde-postman-o-curl)). Las imágenes se diseñan fuera, por ejemplo en Canva.
+Con sesión iniciada, los diseños y las cartas se crean desde la web (**Mis diseños → Nuevo diseño** y **Mis cartas → Subir carta**) y su autor los puede editar o borrar desde su página de detalle (**Editar**). La imagen se sube desde el dispositivo o se indica la URL de una imagen de otra web (por ejemplo de Pinterest): el servidor guarda una copia. Las imágenes se diseñan fuera, por ejemplo en Canva. También se puede usar la API directamente desde Postman o `curl` (ver la [sección 7.4](#74-ejemplo-crear-una-carta-desde-postman-o-curl)).
 
 ---
 
@@ -241,21 +241,27 @@ Esa URL se usa como imagen del QR bajo la carta y también como `og:image` y `tw
 
 ## 6. Páginas
 
-| Ruta               | Archivo                                                                        | Datos                                                              | ¿Requiere sesión?  |
-| ------------------ | ------------------------------------------------------------------------------ | ------------------------------------------------------------------ | ------------------ |
-| `/`                | [routes/+page.svelte](src/routes/+page.svelte)                                 | SSR → `GET /api/frames/finalized/public`                           | No                 |
-| `/diseños`         | [routes/diseños/+page.svelte](src/routes/diseños/+page.svelte)                 | SSR → `GET /api/frames/designs/public`                             | No                 |
-| `/diseños/[id]`    | [routes/diseños/[id]/+page.svelte](src/routes/diseños/[id]/+page.svelte)       | SSR → `GET /api/frames/designs/:id` + QR                           | Solo si es privado |
-| `/finalizado/[id]` | [routes/finalizado/[id]/+page.svelte](src/routes/finalizado/[id]/+page.svelte) | SSR → `GET /api/frames/finalized/:id` + QR + Spotify               | Solo si es privada |
-| `/cartas-nuevas`   | [routes/cartas-nuevas/+page.svelte](src/routes/cartas-nuevas/+page.svelte)     | Cliente → `GET /api/frames/created-for/:userId`, filtrado a < 24 h | Sí                 |
-| `/cartas-para-mi`  | [routes/cartas-para-mi/+page.svelte](src/routes/cartas-para-mi/+page.svelte)   | Cliente → `GET /api/frames/created-for/:userId`                    | Sí                 |
-| `/mis-cartas`      | [routes/mis-cartas/+page.svelte](src/routes/mis-cartas/+page.svelte)           | Cliente → `GET /api/users/frames/:userId`                          | Sí                 |
-| `/mis-diseños`     | [routes/mis-diseños/+page.svelte](src/routes/mis-diseños/+page.svelte)         | Cliente → `GET /api/users/designs/:userId`                         | Sí                 |
-| `/login`           | [routes/login/+page.svelte](src/routes/login/+page.svelte)                     | Firebase Auth (+ alta del perfil con Google)                       | —                  |
-| `/register`        | [routes/register/+page.svelte](src/routes/register/+page.svelte)               | Firebase Auth + `POST /api/users`                                  | —                  |
-| `/logout`          | [routes/logout/+page.svelte](src/routes/logout/+page.svelte)                   | Firebase Auth                                                      | —                  |
+| Ruta                      | Archivo                                                                                      | Datos                                                                            | ¿Requiere sesión?  |
+| ------------------------- | -------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- | ------------------ |
+| `/`                       | [routes/+page.svelte](src/routes/+page.svelte)                                               | SSR → `GET /api/frames/finalized/public`                                         | No                 |
+| `/diseños`                | [routes/diseños/+page.svelte](src/routes/diseños/+page.svelte)                               | SSR → `GET /api/frames/designs/public`                                           | No                 |
+| `/diseños/[id]`           | [routes/diseños/[id]/+page.svelte](src/routes/diseños/[id]/+page.svelte)                     | SSR → `GET /api/frames/designs/:id` + QR                                         | Solo si es privado |
+| `/finalizado/[id]`        | [routes/finalizado/[id]/+page.svelte](src/routes/finalizado/[id]/+page.svelte)               | SSR → `GET /api/frames/finalized/:id` + QR + Spotify                             | Solo si es privada |
+| `/cartas-nuevas`          | [routes/cartas-nuevas/+page.svelte](src/routes/cartas-nuevas/+page.svelte)                   | Cliente → `GET /api/frames/created-for/:userId`, filtrado a < 24 h               | Sí                 |
+| `/cartas-para-mi`         | [routes/cartas-para-mi/+page.svelte](src/routes/cartas-para-mi/+page.svelte)                 | Cliente → `GET /api/frames/created-for/:userId`                                  | Sí                 |
+| `/mis-cartas`             | [routes/mis-cartas/+page.svelte](src/routes/mis-cartas/+page.svelte)                         | Cliente → `GET /api/users/frames/:userId`                                        | Sí                 |
+| `/mis-diseños`            | [routes/mis-diseños/+page.svelte](src/routes/mis-diseños/+page.svelte)                       | Cliente → `GET /api/users/designs/:userId`                                       | Sí                 |
+| `/mis-diseños/nuevo`      | [routes/mis-diseños/nuevo/+page.svelte](src/routes/mis-diseños/nuevo/+page.svelte)           | Formulario → `POST /api/frames/designs`                                          | Sí                 |
+| `/mis-cartas/nueva`       | [routes/mis-cartas/nueva/+page.svelte](src/routes/mis-cartas/nueva/+page.svelte)             | Formulario → `POST /api/frames/finalized` (`?designId=` preselecciona el diseño) | Sí                 |
+| `/diseños/[id]/editar`    | [routes/diseños/[id]/editar/+page.svelte](src/routes/diseños/[id]/editar/+page.svelte)       | Formulario → `PUT` / `DELETE /api/frames/designs/:id`                            | Sí (autor)         |
+| `/finalizado/[id]/editar` | [routes/finalizado/[id]/editar/+page.svelte](src/routes/finalizado/[id]/editar/+page.svelte) | Formulario → `PUT` / `DELETE /api/frames/finalized/:id`                          | Sí (autor)         |
+| `/login`                  | [routes/login/+page.svelte](src/routes/login/+page.svelte)                                   | Firebase Auth (+ alta del perfil con Google)                                     | —                  |
+| `/register`               | [routes/register/+page.svelte](src/routes/register/+page.svelte)                             | Firebase Auth + `POST /api/users`                                                | —                  |
+| `/logout`                 | [routes/logout/+page.svelte](src/routes/logout/+page.svelte)                                 | Firebase Auth                                                                    | —                  |
 
 Layout común: [routes/+layout.svelte](src/routes/+layout.svelte) (Header, contenido con borde y Footer, más la sincronización de la sesión).
+
+Los formularios están en [src/lib/components/forms/](src/lib/components/forms/): `DesignForm` y `CardForm` (crear o editar), `ImageInput` (pestañas _Archivo_ / _URL_ con vista previa) y `UserPicker` (destinatario con buscador, desde `GET /api/users`). El botón _Editar_ de las páginas de detalle solo se muestra al autor ([appUser.ts](src/lib/firebase/appUser.ts) guarda en caché el perfil del usuario con sesión); el servidor vuelve a comprobar el permiso al guardar.
 
 ---
 
@@ -291,12 +297,12 @@ Leyenda de acceso: 🌐 público · 👤 con sesión · 🔒 dueño (autor o el 
 | GET                | `/api/frames/types/:id`                  | 🌐                    | Un tipo                                                                                                                                     | `frameType`                 |
 | PUT / DELETE       | `/api/frames/types/:id`                  | 🛡️                    | Edita o borra un tipo (borra sus diseños en cascada)                                                                                        | `frameType`                 |
 | GET                | `/api/frames/designs`                    | 🌐                    | Diseños visibles para quien pregunta (públicos + propios)                                                                                   | `frameDesigns`              |
-| POST               | `/api/frames/designs`                    | 👤                    | Crea un diseño. Campos: `file`_, `typeId`_, `isPublic`*, `name`, `createdAt`, `userId` (solo admin)                                         | `frameDesign`, `url`        |
+| POST               | `/api/frames/designs`                    | 👤                    | Crea un diseño. Campos: `file`_ o `url`_, `typeId`_, `isPublic`*, `name`, `createdAt`, `userId` (solo admin)                                | `frameDesign`, `url`        |
 | GET                | `/api/frames/designs/public`             | 🌐                    | Diseños públicos                                                                                                                            | `frameDesigns`              |
 | GET                | `/api/frames/designs/:id`                | 🌐 / 🔒 si es privado | Un diseño (`403` si es privado y no es tuyo)                                                                                                | `frameDesign`               |
 | PUT / DELETE       | `/api/frames/designs/:id`                | 🔒                    | Edita o borra (`409` si tiene cartas). La imagen se cambia con `file` **o** con `url` (https)                                               | `frameDesign`               |
 | GET                | `/api/frames/finalized`                  | 🌐                    | Cartas visibles para quien pregunta (públicas + creadas o recibidas)                                                                        | `framesFinalized`           |
-| POST               | `/api/frames/finalized`                  | 👤                    | Crea una carta. Campos: `file`_, `name`_, `designId`_, `createdForId`_, `isPublic`*, `trackId`, `createdAt`, `userId` (solo admin)          | `frameFinalized`, `url`     |
+| POST               | `/api/frames/finalized`                  | 👤                    | Crea una carta. Campos: `file`_ o `url`_, `name`_, `designId`_, `createdForId`_, `isPublic`*, `trackId`, `createdAt`, `userId` (solo admin) | `frameFinalized`, `url`     |
 | GET                | `/api/frames/finalized/public`           | 🌐                    | Cartas públicas                                                                                                                             | `framesFinalized`           |
 | GET                | `/api/frames/finalized/:id`              | 🌐 / 🔒 si es privada | Una carta (`403` si es privada y no eres autor ni destinatario)                                                                             | `frameFinalized`            |
 | PUT / DELETE       | `/api/frames/finalized/:id`              | 🔒 (autor)            | Edita o borra una carta. La imagen se cambia con `file` **o** con `url` (https)                                                             | `frameFinalized`            |
@@ -316,10 +322,14 @@ Leyenda de acceso: 🌐 público · 👤 con sesión · 🔒 dueño (autor o el 
 
 [src/lib/server/storage.ts](src/lib/server/storage.ts) sube la imagen con el **Admin SDK** a `frame_designs/<uuid>-<nombre>` o `frames_finalized/<uuid>-<nombre>`. Después guarda en la BD la URL de descarga (`…?alt=media&token=…`).
 
-- Solo acepta imágenes (`image/*`) de hasta **10 MB**.
+- Solo acepta **JPEG, PNG, GIF, WebP y AVIF** de hasta **10 MB**. El tipo se comprueba por el contenido del archivo (sus primeros bytes), no por la extensión ni por el `Content-Type` que envía el cliente; el SVG se rechaza porque puede llevar scripts.
 - El UUID evita que dos archivos con el mismo nombre se sobrescriban.
 - El Admin SDK no pasa por [storage.rules](storage.rules), que siguen bloqueando todo acceso directo desde el navegador. Las URLs con token funcionan igual.
-- En un PUT también se puede cambiar la imagen sin subir archivo, enviando `url` con un enlace a una imagen ya alojada. Debe ser `https://` (otro esquema, como `javascript:`, se rechaza con `400`) y tener como máximo 255 caracteres. No se puede enviar `file` y `url` a la vez.
+- **Imagen por URL.** En el POST y en el PUT se puede enviar `url` en lugar de `file` (no los dos a la vez: `400`). Debe ser `https://` y tener como máximo 2048 caracteres.
+  - Si la URL ya es de nuestro bucket (`frame_designs/` o `frames_finalized/`) y el archivo existe, se reutiliza tal cual.
+  - Si es de otra web, [src/lib/server/images.ts](src/lib/server/images.ts) **descarga una copia** y la guarda en Storage como si fuera un archivo subido. Así la carta no se rompe si la otra web borra la imagen o bloquea el hotlinking.
+  - Protecciones de la descarga (contra SSRF): solo `https` al puerto 443, sin usuario ni contraseña en la URL; se rechazan las IPs privadas, de loopback, link-local (incluida la de metadatos `169.254.169.254`), reservadas y multicast, también en IPv6. La IP se comprueba al conectar (`lookup` propio), no solo al validar la URL, y cada redirección (máx. 3) se valida de nuevo. Límite de 10 s y de 10 MB, cortando la descarga si el servidor miente en `Content-Length`. Solo se acepta un `200` con una imagen de los tipos de arriba.
+  - Cualquier fallo de la descarga devuelve `400` con el motivo (por ejemplo «La URL no apunta a una imagen JPEG, PNG, GIF, WebP o AVIF»).
 - **Borrado de imágenes viejas.** Al cambiar la imagen de una carta o un diseño, o al borrarlos (también en los borrados masivos por usuario, por diseño o por tipo), el servidor borra el archivo anterior de Storage. Solo lo hace si el archivo es de nuestro bucket y ningún otro registro usa esa imagen (se compara la URL sin el token). Primero se guarda el cambio en la BD y después se borra el archivo; si el borrado falla, queda en el log y la petición no falla.
 - Si la imagen se sube pero falla el guardado en la BD, se borra el archivo recién subido (`saveWithImage`).
 - **Huérfanas.** `npm run storage:clean:dev` (o `:prod`) compara el bucket con la BD y lista los archivos de `frame_designs/` y `frames_finalized/` que no usa nadie, los registros cuya imagen ya no existe y los que apuntan a otra web. Solo borra con `-- --delete` (pide escribir el id del proyecto para confirmar, o `--yes`), y nunca toca archivos de menos de 24 h (`--min-age-hours=N`), que podrían ser subidas en curso. Los buckets tienen la papelera (soft delete) de Google Cloud activada: un archivo borrado se puede recuperar durante 7 días.

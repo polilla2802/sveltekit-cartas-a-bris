@@ -57,7 +57,9 @@ ADMIN_UIDS=
 
 ## Crear cartas y diseños
 
-La web todavía no tiene formularios para esto: se crean con la API, enviando el token de Firebase.
+Con sesión iniciada: **Mis diseños → Nuevo diseño** y **Mis cartas → Subir carta**. La imagen puede ser un archivo o la URL de una imagen de otra web (el servidor guarda una copia). El autor ve un botón **Editar** en la página de la carta o del diseño.
+
+También se pueden crear con la API, enviando el token de Firebase (con `-F "url=https://…"` en lugar de `file` para usar una imagen de otra web):
 
 ```bash
 curl -X POST http://localhost:3000/api/frames/finalized \

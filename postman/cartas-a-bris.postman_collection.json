@@ -321,6 +321,20 @@
           }
         },
         {
+          "name": "Descargar imagen del diseño",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/frames/designs/{{designId}}/image",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "frames", "designs", "{{designId}}", "image"]
+            },
+            "description": "🌐 / 🔒 Mismos permisos que *Ver diseño*. Responde `302` a una URL firmada de Cloud Storage válida 5 minutos, con `Content-Disposition: attachment`.\n\nEn Postman, desactiva *Settings → Automatically follow redirects* para ver la redirección; si no, descarga la imagen directamente."
+          },
+          "response": []
+        },
+        {
           "name": "Crear diseño",
           "request": {
             "method": "POST",
@@ -525,6 +539,20 @@
             },
             "description": "🌐 Si es pública. Si es privada y no eres autor ni destinatario → 403. Respuesta: `{ frameFinalized }`."
           }
+        },
+        {
+          "name": "Descargar imagen de la carta",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/frames/finalized/{{frameId}}/image",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "frames", "finalized", "{{frameId}}", "image"]
+            },
+            "description": "🌐 / 🔒 Mismos permisos que *Ver carta*. Responde `302` a una URL firmada de Cloud Storage válida 5 minutos, con `Content-Disposition: attachment`.\n\nEn Postman, desactiva *Settings → Automatically follow redirects* para ver la redirección; si no, descarga la imagen directamente."
+          },
+          "response": []
         },
         {
           "name": "Crear carta",

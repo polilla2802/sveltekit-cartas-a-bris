@@ -27,7 +27,7 @@ Con sesión iniciada, los diseños y las cartas se crean desde la web (**Mis dis
 | Autenticación              | **Firebase Auth** en el navegador (email/password y Google) + **Firebase Admin SDK** en el servidor para verificar el token |
 | Almacenamiento de imágenes | **Firebase Storage** (`frame_designs/` y `frames_finalized/`); las subidas las hace el servidor con el Admin SDK            |
 | Hosting                    | **Vercel** (SSR en funciones serverless con Node 22)                                                                        |
-| Servicios externos         | `api.qrserver.com` (genera las imágenes QR), Spotify embed (reproductor)                                                    |
+| Servicios externos         | Spotify embed (reproductor). El QR se genera en el servidor con la librería `qrcode`                                        |
 | Iconos                     | `@iconify/svelte`                                                                                                           |
 
 Importaciones internas con _subpath imports_ de Node (`imports` en package.json): `#lib/…` → `src/lib/…` y `#utils/…` → `src/utils/…`, siempre con extensión (`#lib/api.ts`). La configuración de SvelteKit está en [vite.config.ts](vite.config.ts) (en SvelteKit 3 ya no existe `svelte.config.js`).
@@ -220,15 +220,17 @@ Los permisos se deciden **en el servidor** ([src/lib/server/permissions.ts](src/
 
 En `/finalizado/[id]` y `/diseños/[id]`, si la API responde `403` el `load` devuelve `forbidden: true` **sin los datos de la carta**, y la página muestra "No tienes permiso". Mientras el navegador resincroniza la sesión con el servidor, la página muestra "Cargando…" en lugar del aviso.
 
-### 5.4 Código QR y SEO
+### 5.4 Compartir, código QR y SEO
 
-En las páginas de detalle, el `load` construye la URL del QR con [getQRcode.ts](src/utils/getQRcode.ts):
-
-```
-https://api.qrserver.com/v1/create-qr-code/?data=<origin>/finalizado/<id>&size=300x300
-```
-
-Esa URL se usa como imagen del QR bajo la carta y también como `og:image` y `twitter:image`, así que al compartir el enlace la vista previa muestra el QR y no la carta.
+- **QR.** El `load` de las páginas de detalle genera el QR en el servidor con la librería `qrcode` ([getQRcode.ts](src/utils/getQRcode.ts)): un PNG en data URL que apunta a `<origin>/finalizado/<id>` o `<origin>/diseños/<id>`. No depende de ningún servicio externo y se puede descargar.
+- **Vista previa al compartir.** `og:image` y `twitter:image` son la imagen de la carta o del diseño (antes era el QR). Si un diseño no tiene imagen se usa `static/images/carta-final.png`. Una carta privada no tiene vista previa en WhatsApp o en redes: quien genera la vista previa no tiene sesión y recibe el aviso de "sin permiso".
+- **Botones** ([ShareBar.svelte](src/lib/components/share/ShareBar.svelte)), debajo de la carta o del diseño:
+  - _Compartir_: menú nativo del sistema (Web Share API). Solo aparece en navegadores que lo soportan, sobre todo móviles. Comparte el enlace y un texto, no el archivo: Safari exige llamar a `share()` dentro del clic, sin descargas antes.
+  - _WhatsApp_, _Telegram_, _Facebook_ y _X_: abren la página de compartir de cada red con el enlace.
+  - _Copiar enlace_: portapapeles, o un `prompt` con el enlace si el navegador no deja.
+  - _Descargar imagen_: `GET /api/frames/finalized/:id/image` o `/api/frames/designs/:id/image`. Comprueba los mismos permisos que ver la carta o el diseño y responde con un `302` a una URL firmada de Cloud Storage (V4, 5 minutos) con `Content-Disposition: attachment` y un nombre legible. La firma se hace en local con la cuenta de servicio. No se sirve la imagen desde nuestra función porque Vercel limita las respuestas a 4,5 MB y las imágenes pueden ocupar 10 MB.
+  - _Descargar QR_: el PNG del QR.
+- En una carta o un diseño privados se avisa de que el enlace solo funciona para quien ya puede verlos.
 
 ### 5.5 Otros detalles de UI
 
@@ -300,11 +302,13 @@ Leyenda de acceso: 🌐 público · 👤 con sesión · 🔒 dueño (autor o el 
 | POST               | `/api/frames/designs`                    | 👤                    | Crea un diseño. Campos: `file`_ o `url`_, `typeId`_, `isPublic`*, `name`, `createdAt`, `userId` (solo admin)                                | `frameDesign`, `url`        |
 | GET                | `/api/frames/designs/public`             | 🌐                    | Diseños públicos                                                                                                                            | `frameDesigns`              |
 | GET                | `/api/frames/designs/:id`                | 🌐 / 🔒 si es privado | Un diseño (`403` si es privado y no es tuyo)                                                                                                | `frameDesign`               |
+| GET                | `/api/frames/designs/:id/image`          | 🌐 / 🔒 si es privado | Descarga la imagen: `302` a una URL firmada de 5 minutos (`Content-Disposition: attachment`)                                                | redirección                 |
 | PUT / DELETE       | `/api/frames/designs/:id`                | 🔒                    | Edita o borra (`409` si tiene cartas). La imagen se cambia con `file` **o** con `url` (https)                                               | `frameDesign`               |
 | GET                | `/api/frames/finalized`                  | 🌐                    | Cartas visibles para quien pregunta (públicas + creadas o recibidas)                                                                        | `framesFinalized`           |
 | POST               | `/api/frames/finalized`                  | 👤                    | Crea una carta. Campos: `file`_ o `url`_, `name`_, `designId`_, `createdForId`_, `isPublic`*, `trackId`, `createdAt`, `userId` (solo admin) | `frameFinalized`, `url`     |
 | GET                | `/api/frames/finalized/public`           | 🌐                    | Cartas públicas                                                                                                                             | `framesFinalized`           |
 | GET                | `/api/frames/finalized/:id`              | 🌐 / 🔒 si es privada | Una carta (`403` si es privada y no eres autor ni destinatario)                                                                             | `frameFinalized`            |
+| GET                | `/api/frames/finalized/:id/image`        | 🌐 / 🔒 si es privada | Descarga la imagen: `302` a una URL firmada de 5 minutos (`Content-Disposition: attachment`)                                                | redirección                 |
 | PUT / DELETE       | `/api/frames/finalized/:id`              | 🔒 (autor)            | Edita o borra una carta. La imagen se cambia con `file` **o** con `url` (https)                                                             | `frameFinalized`            |
 | GET                | `/api/frames/finalized/design/:designId` | 🌐                    | Cartas visibles que usan un diseño                                                                                                          | `framesFinalized`           |
 | DELETE             | `/api/frames/finalized/design/:designId` | 🛡️                    | Borra todas las cartas de un diseño                                                                                                         | `count`                     |

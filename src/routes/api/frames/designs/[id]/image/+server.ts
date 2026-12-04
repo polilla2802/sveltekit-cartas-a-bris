@@ -1,0 +1,35 @@
+import { error } from "@sveltejs/kit";
+import type { RequestHandler } from "./$types";
+import prisma from "#lib/prisma.ts";
+import { parseId, rethrow } from "#lib/server/http.ts";
+import { canSeeDesign } from "#lib/server/permissions.ts";
+import { imageDownloadUrl } from "#lib/server/storage.ts";
+
+/**
+ * Descarga la imagen de un diseño (302 a un enlace firmado de 5 minutos).
+ * Mismos permisos que ver el diseño: 403 si es privado y no es tuyo.
+ */
+export const GET: RequestHandler = async ({ params, locals }) => {
+  const id = parseId(params.id, "Frame Design ID");
+
+  let target: string;
+  try {
+    const design = await prisma.frame_designs.findUnique({
+      where: { id },
+      select: { url: true, name: true, isPublic: true, createdBy: true },
+    });
+    if (!design) throw error(404, "Diseño no encontrado");
+    if (!canSeeDesign(locals.user, design)) {
+      throw error(403, "No tienes permiso para ver este diseño");
+    }
+    if (!design.url) throw error(404, "El diseño no tiene imagen");
+    target = await imageDownloadUrl(design.url, design.name);
+  } catch (err) {
+    rethrow(err, "No se pudo preparar la descarga");
+  }
+  // Response a mano: redirect() de SvelteKit no permite redirigir a otro dominio.
+  return new Response(null, {
+    status: 302,
+    headers: { Location: target, "Cache-Control": "no-store" },
+  });
+};

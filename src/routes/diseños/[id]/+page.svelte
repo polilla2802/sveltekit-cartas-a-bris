@@ -6,6 +6,7 @@
   import Welcome from "#lib/components/messages/Welcome.svelte";
   import { authState } from "#lib/firebase/session.ts";
   import { getAppUser } from "#lib/firebase/appUser.ts";
+  import ShareBar from "#lib/components/share/ShareBar.svelte";
   import type { PageData } from "./$types";
 
   interface Props {
@@ -34,6 +35,11 @@
     data.forbidden &&
       (!$authState.ready || ($authState.user?.uid ?? null) !== data.sessionUid),
   );
+  // Vista previa al compartir: la imagen de la diseño (antes era el QR).
+  let previewImage = $derived(
+    data.frameDesign?.url ?? `${baseUrl}/images/carta-final.png`,
+  );
+
   // Botón "Editar" solo para el autor (el servidor vuelve a comprobarlo al guardar).
   let isOwner = $state(false);
   $effect(() => {
@@ -52,7 +58,7 @@
   <title>{data.frameDesign?.name ?? "Diseño"}</title>
   <meta
     name="description"
-    content="Una diseño personalizado creado en Cartas a Bris."
+    content="Un diseño personalizado creado en Cartas a Bris."
   />
 
   <!-- Open Graph / Facebook -->
@@ -62,9 +68,9 @@
 
   <meta
     property="og:description"
-    content="Una diseño personalizado creado en Cartas a Bris."
+    content="Un diseño personalizado creado en Cartas a Bris."
   />
-  <meta property="og:image" content={data.qrCode} />
+  <meta property="og:image" content={previewImage} />
   <meta property="og:url" content={page.url.href} />
 
   <!-- Twitter -->
@@ -74,9 +80,9 @@
 
   <meta
     name="twitter:description"
-    content="Una diseño personalizado creado en Cartas a Bris."
+    content="Un diseño personalizado creado en Cartas a Bris."
   />
-  <meta name="twitter:image" content={data.qrCode} />
+  <meta name="twitter:image" content={previewImage} />
 </svelte:head>
 
 <section>
@@ -116,6 +122,15 @@
         qrCode={data.qrCode}
       />
     </div>
+    <ShareBar
+      url={`${baseUrl}/diseños/${data.frameDesign.id}`}
+      title={data.frameDesign.name ?? "Diseño"}
+      text={`Mira este diseño en Cartas a Bris: ${data.frameDesign.name ?? ""}`}
+      downloadHref={`/api/frames/designs/${data.frameDesign.id}/image`}
+      qrCode={data.qrCode}
+      fileName={`diseno-${data.frameDesign.id}`}
+      isPrivate={!data.frameDesign.isPublic}
+    />
   {:else if data.error}
     <p class="mt-4 text-center text-red-500">{data.error}</p>
     <!-- This block should rarely be reached if we handle errors properly in load -->

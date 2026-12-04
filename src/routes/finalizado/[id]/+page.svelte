@@ -6,6 +6,7 @@
   import Welcome from "#lib/components/messages/Welcome.svelte";
   import { authState } from "#lib/firebase/session.ts";
   import { getAppUser } from "#lib/firebase/appUser.ts";
+  import ShareBar from "#lib/components/share/ShareBar.svelte";
   import type { PageData } from "./$types";
 
   interface Props {
@@ -34,6 +35,11 @@
     data.forbidden &&
       (!$authState.ready || ($authState.user?.uid ?? null) !== data.sessionUid),
   );
+  // Vista previa al compartir: la imagen de la carta (antes era el QR).
+  let previewImage = $derived(
+    data.frameFinalized?.url ?? `${baseUrl}/images/carta-final.png`,
+  );
+
   // Botón "Editar" solo para el autor (el servidor vuelve a comprobarlo al guardar).
   let isOwner = $state(false);
   $effect(() => {
@@ -64,7 +70,7 @@
     property="og:description"
     content="Una carta personalizada creada en Cartas a Bris."
   />
-  <meta property="og:image" content={data.qrCode} />
+  <meta property="og:image" content={previewImage} />
   <meta property="og:url" content={page.url.href} />
 
   <!-- Twitter -->
@@ -76,7 +82,7 @@
     name="twitter:description"
     content="Una carta personalizada creada en Cartas a Bris."
   />
-  <meta name="twitter:image" content={data.qrCode} />
+  <meta name="twitter:image" content={previewImage} />
 </svelte:head>
 
 <section>
@@ -125,6 +131,15 @@
         qrCode={data.qrCode}
       />
     </div>
+    <ShareBar
+      url={`${baseUrl}/finalizado/${data.frameFinalized.id}`}
+      title={data.frameFinalized.name ?? "Carta"}
+      text={`Te comparto una carta de Cartas a Bris: ${data.frameFinalized.name ?? ""}`}
+      downloadHref={`/api/frames/finalized/${data.frameFinalized.id}/image`}
+      qrCode={data.qrCode}
+      fileName={`carta-${data.frameFinalized.id}`}
+      isPrivate={!data.frameFinalized.isPublic}
+    />
   {:else if data.error}
     <p class="mt-4 text-center text-red-500">{data.error}</p>
     <!-- This block should rarely be reached if we handle errors properly in load -->

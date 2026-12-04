@@ -201,3 +201,36 @@ export async function saveWithImage<T>(
     throw err;
   }
 }
+
+const DOWNLOAD_LINK_TTL_MS = 5 * 60 * 1000;
+
+/**
+ * Enlace para descargar la imagen de una carta o diseño como archivo, con un nombre legible.
+ * Si la imagen es de nuestro bucket se firma una URL de Cloud Storage de 5 minutos con
+ * `Content-Disposition: attachment` (el atributo `download` de <a> no funciona entre orígenes).
+ * La firma se hace en local con la cuenta de servicio, sin llamar a Google.
+ * Si la imagen es de otra web (registros antiguos), se devuelve su URL tal cual.
+ */
+export async function imageDownloadUrl(
+  url: string,
+  name: string | null,
+): Promise<string> {
+  const path = storagePathFromUrl(url);
+  if (!path) return url;
+
+  const ext = path.match(/\.([a-z0-9]+)$/i)?.[1] ?? "png";
+  const fileName = safeFileName(name ?? "", {
+    mime: "",
+    ext: ext.toLowerCase(),
+  });
+  const [signed] = await adminStorage
+    .bucket()
+    .file(path)
+    .getSignedUrl({
+      version: "v4",
+      action: "read",
+      expires: Date.now() + DOWNLOAD_LINK_TTL_MS,
+      responseDisposition: `attachment; filename="${fileName}"`,
+    });
+  return signed;
+}

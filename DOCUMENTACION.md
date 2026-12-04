@@ -326,7 +326,7 @@ Leyenda de acceso: 🌐 público · 👤 con sesión · 🔒 dueño (autor o el 
 
 1. **Obtener un token** (dura 1 hora):
    - Cuenta con email y contraseña: `npm run token:dev -- tu@email.com` (o `token:prod`). Pide la contraseña y escribe el token.
-   - Cuenta de Google: inicia sesión en la web y copia el valor de la cookie `__session` (DevTools → Application → Cookies).
+   - Cuenta de Google: `npm run token:dev -- --google tu@gmail.com` (o `token:prod`). No pide contraseña: usa la cuenta de servicio del `.env` para generar un token de ese usuario. También puedes copiar la cookie `__session` desde DevTools con la sesión iniciada en la web.
 2. **Buscar el id del destinatario**: `GET /api/users` con el token.
 3. **Crear la carta**:
 
@@ -354,7 +354,7 @@ En [postman/](postman/) hay una colección con todos los endpoints y dos entorno
 | `cartas-a-bris-dev.postman_environment.json` | `baseUrl = http://localhost:3000` |
 | `cartas-a-bris-prod.postman_environment.json` | `baseUrl = https://www.cartasabris.com` |
 
-- La colección usa `Authorization: Bearer {{token}}`. Si rellenas `firebaseApiKey`, `firebaseEmail` y `firebasePassword` (secreta) en el entorno, un script renueva el token antes de cada petición. Con cuenta de Google, pega en `token` la cookie `__session` de la web.
+- La colección usa `Authorization: Bearer {{token}}`. Si rellenas `firebaseApiKey`, `firebaseEmail` y `firebasePassword` (secreta) en el entorno, un script renueva el token antes de cada petición. Con cuenta de Google, genera el token con `npm run -s token:dev -- --google tu@gmail.com` y pégalo en `token` (dura 1 hora).
 - Al crear un diseño, una carta, un tipo o tu perfil, los tests guardan el id en el entorno (`designId`, `frameId`, `typeId`, `userId`), así que las peticiones siguientes ya lo usan.
 - Los tokens y los ids se guardan por entorno porque dev y prod son proyectos de Firebase y bases de datos distintos.
 - ⚠️ Hay peticiones DELETE que borran datos reales: no ejecutes la colección entera con el Runner.
@@ -397,7 +397,8 @@ npm run build        # prisma generate + vite build (production)
 npm run preview      # sirve el build
 npm run check        # svelte-check (tipos)
 npm run format       # prettier --write
-npm run token:dev -- tu@email.com   # ID token para Postman (token:prod para producción)
+npm run token:dev -- tu@email.com            # ID token para Postman (token:prod para producción)
+npm run token:dev -- --google tu@gmail.com   # ídem para cuentas de Google
 ```
 
 Prisma (cada script elige el `.env` con `dotenv-cli`):

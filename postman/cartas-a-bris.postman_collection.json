@@ -2,7 +2,7 @@
   "info": {
     "_postman_id": "3b23f7ad-644d-465c-846e-09dc0dfd6911",
     "name": "Cartas a Bris API",
-    "description": "API REST de **Cartas a Bris** (SvelteKit + Prisma + Firebase).\n\n## Cómo usarla\n1. Importa también los entornos `Cartas a Bris - dev` y `Cartas a Bris - prod` y elige uno.\n2. En el entorno, rellena `firebaseApiKey` (= `VITE_FIREBASE_API_KEY` del `.env` correspondiente), `firebaseEmail` y `firebasePassword`. Con eso el token se obtiene y renueva solo. Si entras con Google, pega en `token` el valor de la cookie `__session` de la web.\n3. Ejecuta **0. Autenticación → Mi perfil** para guardar tu `userId`.\n4. Para crear una carta: busca el destinatario en **Usuarios → Directorio**, pon su id en `recipientId`, elige `designId` y ejecuta **Cartas → Crear carta** (selecciona la imagen en el campo `file`).\n\n## Convenciones\n- Cuerpo `multipart/form-data`; los ids llegan como string.\n- Auth: `Authorization: Bearer {{token}}` (heredado de la colección).\n- Errores `{ message }`: 400 dato inválido · 401 sin token · 403 sin permiso · 404 no existe · 409 conflicto.\n- Acceso: 🌐 público · 👤 con sesión · 🔒 dueño o admin · 🛡️ solo admin.\n\n⚠️ Las peticiones DELETE borran datos reales. No ejecutes la colección completa con el Runner, y menos contra prod.\n\nLos tokens y los ids son distintos en dev y prod (proyectos de Firebase y bases de datos diferentes): por eso se guardan en el entorno.",
+    "description": "API REST de **Cartas a Bris** (SvelteKit + Prisma + Firebase).\n\n## Cómo usarla\n1. Importa también los entornos `Cartas a Bris - dev` y `Cartas a Bris - prod` y elige uno.\n2. En el entorno, rellena `firebaseApiKey` (= `VITE_FIREBASE_API_KEY` del `.env` correspondiente), `firebaseEmail` y `firebasePassword`. Con eso el token se obtiene y renueva solo. Si entras con Google, pega en `token` el resultado de `npm run -s token:dev -- --google tu@gmail.com` (o `token:prod`).\n3. Ejecuta **0. Autenticación → Mi perfil** para guardar tu `userId`.\n4. Para crear una carta: busca el destinatario en **Usuarios → Directorio**, pon su id en `recipientId`, elige `designId` y ejecuta **Cartas → Crear carta** (selecciona la imagen en el campo `file`).\n\n## Convenciones\n- Cuerpo `multipart/form-data`; los ids llegan como string.\n- Auth: `Authorization: Bearer {{token}}` (heredado de la colección).\n- Errores `{ message }`: 400 dato inválido · 401 sin token · 403 sin permiso · 404 no existe · 409 conflicto.\n- Acceso: 🌐 público · 👤 con sesión · 🔒 dueño o admin · 🛡️ solo admin.\n\n⚠️ Las peticiones DELETE borran datos reales. No ejecutes la colección completa con el Runner, y menos contra prod.\n\nLos tokens y los ids son distintos en dev y prod (proyectos de Firebase y bases de datos diferentes): por eso se guardan en el entorno.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "auth": {
@@ -62,11 +62,28 @@
   "item": [
     {
       "name": "0. Autenticación",
-      "description": "Cómo obtener el ID token de Firebase (dura 1 hora).\n\n- **Cuenta con email y contraseña**: rellena `firebaseApiKey`, `firebaseEmail` y `firebasePassword` en el entorno. El script de la colección renueva el token solo antes de cada petición. También puedes ejecutar la petición de abajo a mano.\n- **Cuenta de Google**: inicia sesión en la web, copia el valor de la cookie `__session` (DevTools → Application → Cookies) y pégalo en la variable `token`.",
+      "description": "Cómo obtener el ID token de Firebase (dura 1 hora).\n\n- **Cuenta con email y contraseña**: rellena `firebaseApiKey`, `firebaseEmail` y `firebasePassword` en el entorno. El script de la colección renueva el token solo antes de cada petición. También puedes ejecutar la petición de abajo a mano.\n- **Cuenta de Google**: ejecuta `npm run -s token:dev -- --google tu@gmail.com` (o `token:prod`) y pega el resultado en la variable `token`. También vale la cookie `__session` de la web (DevTools → Application → Cookies).",
       "item": [
         {
-          "name": "Obtener token (email y contraseña)",
+          "name": "Obtener token (solo cuentas con email y contraseña)",
           "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Las cuentas de Google no tienen contraseña en Firebase: esta petición no les sirve.",
+                  "if (!pm.variables.get(\"firebaseEmail\") || !pm.variables.get(\"firebasePassword\")) {",
+                  "  console.warn(",
+                  "    \"'Obtener token' es solo para cuentas con email y contraseña. \" +",
+                  "    \"Con una cuenta de Google ejecuta en la terminal: npm run -s token:dev -- --google tu@gmail.com \" +",
+                  "    \"(o token:prod) y pega el resultado en la variable 'token' del entorno.\"",
+                  "  );",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            },
             {
               "listen": "test",
               "script": {
@@ -124,7 +141,7 @@
                 }
               ]
             },
-            "description": "Inicia sesión en Firebase Auth (REST) y guarda `token`, `tokenExpiresAt` y `firebaseUid` en el entorno activo. Solo sirve para cuentas con email y contraseña."
+            "description": "Solo para cuentas con **email y contraseña**: inicia sesión en Firebase Auth (REST) y guarda `token`, `tokenExpiresAt` y `firebaseUid` en el entorno activo.\n\n**Cuenta de Google:** no uses esta petición (Firebase responde `MISSING_PASSWORD`). Ejecuta `npm run -s token:dev -- --google tu@gmail.com` (o `token:prod`) y pega el resultado en la variable `token`. Si `firebaseEmail` o `firebasePassword` están vacíos, la petición no se envía y se avisa en la consola."
           }
         },
         {

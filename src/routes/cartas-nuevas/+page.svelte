@@ -1,85 +1,62 @@
 <script lang="ts">
   import { page } from "$app/stores";
-  import { onMount } from "svelte";
-  import { auth } from "$lib/firebase/firebase";
-  import type { User } from "firebase/auth";
   import FrameFinalized from "$lib/components/frames/FrameFinalized.svelte";
-  import { getUserByUid } from "$utils/getUserByUid";
   import Welcome from "$lib/components/messages/Welcome.svelte";
+  import { apiFetch, readApiError } from "$lib/api";
+  import { authState } from "$lib/firebase/session";
+  import { getUserByUid } from "$utils/getUserByUid";
   import { isNew } from "$utils/isNew";
-  import type {
-    FramesFinalizedData,
-    FrameFinalized as FinalFrame,
-  } from "$lib/types/frame";
+  import type { FramesFinalizedData, FrameFinalized as Item } from "$lib/types/frame";
 
   const title: string = "Cartas Nuevas";
-  let currentUser: User | null = null; // Initialize currentUser to null
   const baseUrl: string = $page.url.origin;
-  let sortedFinalized: FinalFrame[] = [];
-  let loading: boolean = true; // Start with loading set to true
-  let error: string | undefined; // Define error as string or undefined
-  let userData: any;
-  let newFramesCount: number = 0;
+  let sortedFinalized: Item[] = [];
+  let loading: boolean = true;
+  let error: string | undefined;
+  let loadedFor: string | null | undefined = undefined;
 
-  async function getFrames() {
-    console.log(currentUser!.uid);
-
-    userData = await getUserByUid(currentUser!.uid);
+  async function load(uid: string) {
+    loading = true;
+    error = undefined;
 
     try {
-      const response = await fetch(
-        `/api/frames/created-for/${userData.user.id}`
-      );
+      const user = await getUserByUid(uid);
+      if (!user) throw new Error("Tu cuenta no está registrada en Cartas a Bris");
 
-      if (!response.ok) {
-        throw new Error(
-          `Failed to fetch Frames Finalized, check user if exists`
-        );
-      }
+      const response = await apiFetch(`/api/frames/created-for/${user.id}`);
+      if (!response.ok) throw new Error(await readApiError(response));
 
-      const framesFinalizedData: FramesFinalizedData = await response.json();
-
-      sortedFinalized = framesFinalizedData.framesFinalized.sort(
-        (a: FinalFrame, b: FinalFrame) => {
-          return (
-            new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
-          );
-        }
-      );
+      const data: FramesFinalizedData = await response.json();
+      sortedFinalized = data.framesFinalized; // la API ya las devuelve ordenadas por fecha (más recientes primero)
     } catch (e) {
-      error = e as string;
-      console.log(e);
+      error = (e as Error).message;
     } finally {
-      loading = false; // Ensure loading is set to false after attempt to fetch frames
+      loading = false;
     }
   }
 
-  onMount(async () => {
-    auth.onAuthStateChanged(async (authUser) => {
-      if (authUser) {
-        currentUser = authUser;
-        console.log("User is signed in:", currentUser);
-        if (currentUser != null) {
-          await getFrames();
-        } else {
-          // If the user is not authenticated, you might want to handle it here
-          console.log("User is not authenticated");
-        }
+  // Carga cuando Firebase confirma la sesión (y vuelve a cargar si cambia el usuario).
+  $: if ($authState.ready) {
+    const uid = $authState.user?.uid ?? null;
+    if (uid !== loadedFor) {
+      loadedFor = uid;
+      if (uid) {
+        load(uid);
       } else {
-        console.log("No user signed in");
+        sortedFinalized = [];
+        loading = false;
       }
-    });
-  });
+    }
+  }
 
-  // Reactive statement to count new frames
-  $: newFramesCount = sortedFinalized.filter((frame: any) =>
-    isNew(frame.createdAt)
-  ).length;
+  $: newFramesCount = sortedFinalized.filter((frame) => isNew(frame.createdAt)).length;
 </script>
 
 <Welcome {title}></Welcome>
 
-{#if currentUser == null}
+{#if !$authState.ready}
+  <p>Cargando Cartas...</p>
+{:else if $authState.user == null}
   <p>Inicia Sesión para ver tus cartas</p>
 {:else if loading}
   <p>Cargando Cartas...</p>

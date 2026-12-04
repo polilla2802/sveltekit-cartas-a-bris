@@ -1,23 +1,12 @@
-export async function getUserByUid(uid: string) {
+import { apiFetch, readApiError } from "$lib/api";
+import type { User } from "$lib/types/user";
 
-	console.log(uid)
-	
-	try {
-		const response = await fetch(
-			`/api/users/firebase/${uid}`
-		);
+/** Perfil de la BD del usuario de Firebase con sesión. Devuelve null si aún no está registrado. */
+export async function getUserByUid(uid: string): Promise<User | null> {
+  const response = await apiFetch(`/api/users/firebase/${encodeURIComponent(uid)}`);
+  if (response.status === 404) return null;
+  if (!response.ok) throw new Error(await readApiError(response));
 
-		if (!response.ok) {
-			throw new Error(
-				`Failed to fetch Frames Finalized, check user if exists`
-			);
-		}
-
-		const data = await response.json();
-		console.log(data);
-		return data;
-	} catch (e) {
-		console.log(e);
-	}
-
+  const data: { user: User } = await response.json();
+  return data.user;
 }

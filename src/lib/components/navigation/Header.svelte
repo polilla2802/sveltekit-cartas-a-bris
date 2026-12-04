@@ -1,8 +1,6 @@
 <script lang="ts">
   import { page } from "$app/stores";
-  import { auth } from "$lib/firebase/firebase";
-  import type { User } from "firebase/auth";
-  import { onMount } from "svelte";
+  import { authState } from "$lib/firebase/session";
   import MobileMenu from "./MobileMenu.svelte";
   import {
     takeMeToLogin,
@@ -10,24 +8,8 @@
     takeMeToRegister,
   } from "$utils/routing";
 
-  let loading = true;
-
-  let currentUser: User | null; // Define error as string or undefined
-
-  // console.log($page.url.pathname);
-
-  onMount(() => {
-    // Listen to auth state changes
-    const unsubscribe = auth.onAuthStateChanged(async (user) => {
-      currentUser = user;
-      loading = false;
-    });
-
-    // Cleanup listener on component unmount
-    return () => {
-      unsubscribe();
-    };
-  });
+  $: loading = !$authState.ready;
+  $: currentUser = $authState.user;
 </script>
 
 {#if loading}

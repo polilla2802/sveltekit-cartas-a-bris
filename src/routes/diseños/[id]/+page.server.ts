@@ -1,27 +1,35 @@
-// src/routes/users/[id]/+page.ts
-import type { FrameDesignData } from '$lib/types/frame';
-import { FrameTypes, getQRCodeImage } from '$utils/getQRcode';
-import type { PageServerLoad } from './$types';
+import type { FrameDesign } from "$lib/types/frame";
+import { FrameTypes, getQRCodeImage } from "$utils/getQRcode";
+import type { PageServerLoad } from "./$types";
 
-export const load: PageServerLoad = async ({ params, fetch, request }) => {
-	const { id } = params;
+export const load: PageServerLoad = async ({ params, fetch, url }) => {
+  const { id } = params;
 
-	try {
-		const response = await fetch(`/api/frames/designs/${id}`);
-		if (!response.ok) {
-			console.log(`Failed to fetch Frame Design with id ${id}`);
-			throw new Error(`Failed to fetch Frame Design with id ${id}`);
-		}
+  try {
+    // La API aplica los permisos con la sesión de la cookie __session (fetch la reenvía).
+    const response = await fetch(`/api/frames/designs/${encodeURIComponent(id)}`);
 
-		const frameDesignData: FrameDesignData = await response.json();
+    if (response.status === 403) {
+      return { frameDesign: null, forbidden: true, error: null, qrCode: null };
+    }
+    if (response.status === 400 || response.status === 404) {
+      return { frameDesign: null, forbidden: false, error: null, qrCode: null };
+    }
+    if (!response.ok) {
+      throw new Error(`Failed to fetch Frame Design with id ${id} (${response.status})`);
+    }
 
-		// ✅ Extract origin (base URL) from the request
-		const baseUrl = new URL(request.url).origin;
-		const qrCode = getQRCodeImage(baseUrl, id, FrameTypes.designs);
+    const { frameDesign }: { frameDesign: FrameDesign } = await response.json();
+    const qrCode = getQRCodeImage(url.origin, id, FrameTypes.designs);
 
-		return { frameDesign: frameDesignData.frameDesign, error: null, qrCode: qrCode };
-	} catch (error) {
-		console.log('Error loading frame design:', error);
-		return { frameDesign: null, error: 'Failed to load frame design. Please try again later.', qrCode: null };
-	}
+    return { frameDesign, forbidden: false, error: null, qrCode };
+  } catch (error) {
+    console.error("Error loading Frame Design:", error);
+    return {
+      frameDesign: null,
+      forbidden: false,
+      error: "No se pudo cargar el diseño. Inténtalo más tarde.",
+      qrCode: null,
+    };
+  }
 };

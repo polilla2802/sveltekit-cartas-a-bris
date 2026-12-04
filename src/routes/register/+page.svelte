@@ -1,16 +1,10 @@
-<!-- src/routes/Register.svelte -->
 <script lang="ts">
   import { goto } from "$app/navigation";
-  import {
-    signInWithGoogle,
-    signInUserWithMail,
-    deleteCurrentUser,
-  } from "$lib/firebase/auth";
-  import { isUserRegisteredWithGoogle } from "$utils/isGoogle";
-  import { getAdditionalUserInfo, type User } from "firebase/auth";
-  import { onMount } from "svelte";
-  import { auth } from "$lib/firebase/firebase";
+  import { getAdditionalUserInfo } from "firebase/auth";
   import Icon from "@iconify/svelte";
+  import { signInWithGoogle, signUpWithMail } from "$lib/firebase/auth";
+  import { ensureAppUser, registerAppUser } from "$lib/firebase/registration";
+  import { authState } from "$lib/firebase/session";
   import Welcome from "$lib/components/messages/Welcome.svelte";
 
   const title: string = "Registrate";
@@ -21,142 +15,39 @@
   let email: string = "";
   let password: string = "";
   let gender: string = "";
-  let age: number;
-  let error: string | undefined; // Define error as string or undefined
-
+  let age: number | null = null;
+  let error: string | undefined;
   let registering = false;
 
-  let currentUser: User | null = null; // Initialize currentUser to null
-
-  const registerUser = async (userCredential: User | null) => {
-    if (!userCredential) {
-      // Handle case where userCredential is null or undefined
-      return;
-    }
-
-    console.log(userCredential);
-    const isGoogle = isUserRegisteredWithGoogle(userCredential);
-
-    const uid = userCredential.uid as string;
-    const displayName = userCredential.displayName as string;
-
-    console.log(uid);
-    console.log(displayName);
-    console.log(email);
-    console.log(isGoogle);
-    console.log(phoneNumber);
-    console.log(age);
-    console.log(gender);
-
-    const formData = new FormData();
-    if (isGoogle) {
-      formData.append("firebaseUid", uid); // Assuming you want to send user ID
-      formData.append("userName", displayName); // Assuming you want to send user ID
-      formData.append("name", displayName); // Assuming you want to send user ID
-      formData.append("email", userCredential.email as string); // Assuming you want to send user ID
-    } else {
-      formData.append("firebaseUid", uid); // Assuming you want to send user ID
-      formData.append("userName", userName); // Assuming you want to send user ID
-      formData.append("name", name); // Assuming you want to send user ID
-      if (phoneNumber != "") {
-        formData.append("phoneNumber", phoneNumber); // Assuming you want to send user ID
-      }
-      formData.append("email", email); // Assuming you want to send user ID
-      if (gender != "") {
-        formData.append("gender", gender); // Assuming you want to send user ID
-      }
-      formData.append("age", age == undefined ? "" : age.toString()); // Assuming you want to send user ID
-    }
-
-    console.log(formData);
-
-    try {
-      const response = await fetch("/api/users", {
-        method: "POST",
-        body: formData,
-      });
-
-      console.log(response);
-
-      if (!response.ok) {
-        throw new Error("Failed to register user data");
-      }
-
-      // Optionally handle response data here if needed
-      const responseData = await response.json();
-      console.log("Registration successful:", responseData);
-      await navigateToHome();
-
-      // Redirect or perform any additional actions after successful registration
-    } catch (e: any) {
-      registering = false;
-      error = e;
-      // Handle error state or display error message to user
-      console.log("Error registering user data:", e);
-      await deleteCurrentUser();
-    }
-  };
-
-  const navigateToHome = async () => {
-    await goto("/");
-  };
-
-  const registerUserWithMail = async (email: string, password: string) => {
+  const registerUserWithMail = async () => {
     registering = true;
+    error = undefined;
 
     try {
-      const userCredential = await signInUserWithMail(email, password);
-
-      const additionalInfo = getAdditionalUserInfo(userCredential);
-
-      if (additionalInfo != null) {
-        console.log(additionalInfo!.isNewUser);
-
-        if (userCredential && additionalInfo!.isNewUser) {
-          await registerUser(userCredential.user);
-        } else {
-          await navigateToHome();
-        }
-      }
-    } catch (e: any) {
+      await signUpWithMail(email, password);
+      // Si el perfil no se puede guardar en la BD, se borra la cuenta de Firebase recién creada.
+      await registerAppUser({ userName, name, phoneNumber, gender, age });
+      await goto("/");
+    } catch (e) {
       registering = false;
-      error = e.message;
+      error = (e as Error).message;
     }
   };
 
   const registerUserWithGoogle = async () => {
     registering = true;
+    error = undefined;
 
     try {
       const userCredential = await signInWithGoogle();
-
-      const additionalInfo = getAdditionalUserInfo(userCredential);
-
-      if (additionalInfo != null) {
-        console.log(additionalInfo!.isNewUser);
-
-        if (userCredential && additionalInfo!.isNewUser) {
-          await registerUser(userCredential.user);
-        } else {
-          await navigateToHome();
-        }
-      }
-    } catch (e: any) {
+      const isNewUser = getAdditionalUserInfo(userCredential)?.isNewUser ?? false;
+      await ensureAppUser(userCredential.user, isNewUser);
+      await goto("/");
+    } catch (e) {
       registering = false;
-      error = e.message;
+      error = (e as Error).message;
     }
   };
-
-  onMount(async () => {
-    auth.onAuthStateChanged((authUser) => {
-      if (authUser) {
-        currentUser = authUser;
-        console.log("User is signed in:", currentUser);
-      } else {
-        console.log("No user signed in");
-      }
-    });
-  });
 </script>
 
 <Welcome {title}></Welcome>
@@ -164,7 +55,7 @@
 {#if registering}
   <p>Registrando...</p>
 {:else}
-  <form on:submit|preventDefault={() => registerUserWithMail(email, password)}>
+  <form on:submit|preventDefault={registerUserWithMail}>
     <label>
       Usuario: <span class="text-red-500">*</span>
       <input type="text" bind:value={userName} required />
@@ -187,7 +78,7 @@
     </label>
     <label>
       Edad:
-      <input type="number" bind:value={age} max="100" min="0" />
+      <input type="number" bind:value={age} max="120" min="0" />
     </label>
     <label>
       Sexo:
@@ -200,8 +91,8 @@
     </label>
     <button class="form-btn" type="submit">Registrate con Email</button>
   </form>
-  {#if !currentUser}
-    <form on:submit|preventDefault={() => registerUserWithGoogle()}>
+  {#if !$authState.user}
+    <form on:submit|preventDefault={registerUserWithGoogle}>
       <button class="form-btn google-btn flex gap-2" type="submit"
         >Registrate con Google <div class="icon-container">
           <Icon icon="flat-color-icons:google" width="25" height="25" />

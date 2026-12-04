@@ -1,7 +1,26 @@
 <script lang="ts">
+  import { invalidateAll } from "$app/navigation";
   import Footer from "$lib/components/navigation/Footer.svelte";
   import Header from "$lib/components/navigation/Header.svelte";
+  import { authState, startAuthSession } from "$lib/firebase/session";
   import "$lib/styles/app.css";
+  import type { LayoutData } from "./$types";
+
+  export let data: LayoutData;
+
+  startAuthSession();
+
+  // Si el usuario del navegador no coincide con el que vio el servidor (token caducado, login o logout),
+  // la cookie ya está actualizada: se vuelven a ejecutar los `load` para que el SSR use la sesión correcta.
+  // Se intenta una sola vez por usuario para evitar bucles si el servidor rechazara el token.
+  let lastSyncedUid: string | null | undefined = undefined;
+  $: if ($authState.ready) {
+    const clientUid = $authState.user?.uid ?? null;
+    if (clientUid !== data.sessionUid && clientUid !== lastSyncedUid) {
+      lastSyncedUid = clientUid;
+      invalidateAll();
+    }
+  }
 </script>
 
 <div class="layout">

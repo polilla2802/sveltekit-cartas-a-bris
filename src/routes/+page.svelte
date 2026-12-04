@@ -1,12 +1,11 @@
 <script lang="ts">
   import { page } from "$app/stores"; // Import the page store from SvelteKit
-  import { onMount } from "svelte";
   import FrameFinalized from "$lib/components/frames/FrameFinalized.svelte";
   import Welcome from "$lib/components/messages/Welcome.svelte";
-  import type { FramesFinalizedData } from "$lib/types/frame";
+  import type { PageData } from "./$types";
   import { afterNavigate, beforeNavigate } from "$app/navigation";
 
-  export let data: FramesFinalizedData;
+  export let data: PageData;
   const baseUrl: string = $page.url.origin;
   const title: string = "Cartas";
   let loading = false;
@@ -20,9 +19,6 @@
     loading = false;
   });
 
-  onMount(() => {
-    console.log("Component has mounted", data);
-  });
 </script>
 
 <svelte:head>

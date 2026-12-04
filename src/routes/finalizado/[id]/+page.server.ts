@@ -1,27 +1,35 @@
-// src/routes/users/[id]/+page.ts
-import type { FrameFinalizedData } from '$lib/types/frame';
-import { FrameTypes, getQRCodeImage } from '$utils/getQRcode';
-import type { PageServerLoad } from './$types';
+import type { FrameFinalized } from "$lib/types/frame";
+import { FrameTypes, getQRCodeImage } from "$utils/getQRcode";
+import type { PageServerLoad } from "./$types";
 
-export const load: PageServerLoad = async ({ params, fetch, request }) => {
-	const { id } = params;
+export const load: PageServerLoad = async ({ params, fetch, url }) => {
+  const { id } = params;
 
-	try {
-		const response = await fetch(`/api/frames/finalized/${id}`);
-		if (!response.ok) {
-			console.log(`Failed to fetch Frame Finalized with id ${id}`);
-			throw new Error(`Failed to fetch Frame Finalized with id ${id}`);
-		}
+  try {
+    // La API aplica los permisos con la sesión de la cookie __session (fetch la reenvía).
+    const response = await fetch(`/api/frames/finalized/${encodeURIComponent(id)}`);
 
-		const frameFinalizedData: FrameFinalizedData = await response.json();
+    if (response.status === 403) {
+      return { frameFinalized: null, forbidden: true, error: null, qrCode: null };
+    }
+    if (response.status === 400 || response.status === 404) {
+      return { frameFinalized: null, forbidden: false, error: null, qrCode: null };
+    }
+    if (!response.ok) {
+      throw new Error(`Failed to fetch Frame Finalized with id ${id} (${response.status})`);
+    }
 
-		// ✅ Extract origin (base URL) from the request
-		const baseUrl = new URL(request.url).origin;
-		const qrCode = getQRCodeImage(baseUrl, id, FrameTypes.finalized);
+    const { frameFinalized }: { frameFinalized: FrameFinalized } = await response.json();
+    const qrCode = getQRCodeImage(url.origin, id, FrameTypes.finalized);
 
-		return { frameFinalized: frameFinalizedData.frameFinalized, error: null, qrCode: qrCode };
-	} catch (error) {
-		console.log('Error loading user:', error);
-		return { frameFinalized: null, error: 'Failed to load Frame Finalized. Please try again later.', qrCode: null };
-	}
+    return { frameFinalized, forbidden: false, error: null, qrCode };
+  } catch (error) {
+    console.error("Error loading Frame Finalized:", error);
+    return {
+      frameFinalized: null,
+      forbidden: false,
+      error: "No se pudo cargar la carta. Inténtalo más tarde.",
+      qrCode: null,
+    };
+  }
 };

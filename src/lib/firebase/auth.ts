@@ -1,100 +1,52 @@
-// src/lib/auth.ts
-import { signInWithEmailAndPassword, signOut, GoogleAuthProvider, signInWithPopup, setPersistence, browserLocalPersistence, createUserWithEmailAndPassword, deleteUser } from "firebase/auth";
-import type { User, UserCredential } from "firebase/auth"; // Use type-only import for User
+import {
+  browserLocalPersistence,
+  createUserWithEmailAndPassword,
+  deleteUser,
+  GoogleAuthProvider,
+  setPersistence,
+  signInWithEmailAndPassword,
+  signInWithPopup,
+  signOut,
+  type User,
+  type UserCredential,
+} from "firebase/auth";
+import { browser } from "$app/environment";
 import { auth } from "./firebase";
 
-// Set persistence to local (this can be 'session' or 'none' based on your needs)
-setPersistence(auth, browserLocalPersistence)
-  .then(() => {
-    console.log('Persistence set to local storage');
-  })
-  .catch((error) => {
-    console.error('Error setting persistence:', error);
+// La sesión de Firebase se guarda en el navegador (sobrevive a cerrar la pestaña).
+if (browser) {
+  setPersistence(auth, browserLocalPersistence).catch((error) => {
+    console.error("Error setting persistence:", error);
   });
+}
 
 const googleProvider = new GoogleAuthProvider();
 
-// Sign In Function
-export async function signInUserWithMail(
-  email: string,
-  password: string
-): Promise<UserCredential> {
-
-  try {
-    const userCredential = await createUserWithEmailAndPassword(
-      auth,
-      email,
-      password
-    );
-    return userCredential;
-  } catch (error) {
-    console.log("Error signing in:", error);
-    throw new Error("Error signing in:" + error);
-  }
+/** Crea una cuenta nueva con email y contraseña. */
+export async function signUpWithMail(email: string, password: string): Promise<UserCredential> {
+  return createUserWithEmailAndPassword(auth, email, password);
 }
 
-// Sign In Function
-export async function logInUserWithMail(
-  email: string,
-  password: string
-): Promise<User | null> {
-
-  try {
-    const userCredential = await signInWithEmailAndPassword(
-      auth,
-      email,
-      password
-    );
-    return userCredential.user;
-  } catch (error) {
-    console.log("Error signing in:", error);
-    throw new Error("Error signing in with Google:" + error);
-  }
+/** Inicia sesión con email y contraseña. */
+export async function logInUserWithMail(email: string, password: string): Promise<User> {
+  const userCredential = await signInWithEmailAndPassword(auth, email, password);
+  return userCredential.user;
 }
 
-// Sign In Function
-export async function signInWithGoogle(
-): Promise<UserCredential> {
-  try {
-    try {
-      const result: UserCredential = await signInWithPopup(auth, googleProvider);
-      const userCredential = result;
-      console.log('User:', userCredential);
-
-      return userCredential;
-    } catch (error) {
-      console.log('Error signing in with Google:');
-      throw new Error("Error signing in with Google:" + error);
-    }
-  } catch (error) {
-    console.log("Error signing in:", error);
-    throw new Error("Error signing in with Google:" + error);
-  }
+/** Inicia sesión (o crea la cuenta) con Google en un popup. */
+export async function signInWithGoogle(): Promise<UserCredential> {
+  return signInWithPopup(auth, googleProvider);
 }
 
-// Sign Out Function
 export async function signOutUser(): Promise<void> {
-  try {
-    await signOut(auth);
-  } catch (error) {
-    console.log("Error signing out:", error);
-    throw new Error("Error signing out:" + error);
-  }
+  await signOut(auth);
 }
 
-// Function to delete the current authenticated user
+/** Borra la cuenta de Firebase del usuario actual (se usa para revertir un registro fallido). */
 export async function deleteCurrentUser(): Promise<void> {
-  try {
-    await deleteUser(auth.currentUser!);
+  if (auth.currentUser) await deleteUser(auth.currentUser);
+}
 
-  } catch (error) {
-    console.log("Error deleting user:", error);
-    throw new Error("Error deleting user:" + error);
-    // Handle error gracefully, e.g., show an error message to the user
-  }
-};
-
-// Get Current User Function
 export function getCurrentUser(): User | null {
   return auth.currentUser;
 }

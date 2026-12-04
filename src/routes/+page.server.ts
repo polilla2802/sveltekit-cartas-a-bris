@@ -1,28 +1,21 @@
-// src/routes/users/[id]/+page.ts
-import type { FrameFinalized, FramesFinalizedData } from "$lib/types/frame";
+import type { FramesFinalizedData } from "$lib/types/frame";
 import type { PageServerLoad } from "./$types";
 
 export const load: PageServerLoad = async ({ fetch }) => {
   try {
     const response = await fetch(`/api/frames/finalized/public`);
     if (!response.ok) {
-      throw new Error(`Failed to fetch Public Frames Finalized`);
+      throw new Error(`Failed to fetch Public Frames Finalized (${response.status})`);
     }
 
-    const framesFinalizedData: FramesFinalizedData = await response.json();
-    framesFinalizedData.framesFinalized.sort(
-      (a: FrameFinalized, b: FrameFinalized) => {
-        return (
-          new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
-        );
-      }
-    );
-
-    return { framesFinalized: framesFinalizedData.framesFinalized };
+    // La API ya las devuelve ordenadas por fecha (más recientes primero).
+    const { framesFinalized }: FramesFinalizedData = await response.json();
+    return { framesFinalized, error: null };
   } catch (error) {
-    console.log("Error loading Public Frames Finalized:", error);
+    console.error("Error loading Public Frames Finalized:", error);
     return {
-      error: "Failed to load Public Frames Finalized. Please try again later.",
+      framesFinalized: null,
+      error: "No se pudieron cargar las cartas. Inténtalo más tarde.",
     };
   }
 };

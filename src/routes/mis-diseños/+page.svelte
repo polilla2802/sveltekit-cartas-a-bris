@@ -1,74 +1,59 @@
 <script lang="ts">
-  import { page } from "$app/stores"; // Import the page store from SvelteKit
-  import { onMount } from "svelte";
-  import { auth } from "$lib/firebase/firebase";
-  import type { User } from "firebase/auth";
-  import { getUserByUid } from "$utils/getUserByUid";
-  import Welcome from "$lib/components/messages/Welcome.svelte";
+  import { page } from "$app/stores";
   import FrameDesign from "$lib/components/frames/FrameDesign.svelte";
-  import type {
-    FrameDesignsData,
-    FrameDesign as FinalDesign,
-  } from "$lib/types/frame";
+  import Welcome from "$lib/components/messages/Welcome.svelte";
+  import { apiFetch, readApiError } from "$lib/api";
+  import { authState } from "$lib/firebase/session";
+  import { getUserByUid } from "$utils/getUserByUid";
+  import type { FrameDesignsData, FrameDesign as Item } from "$lib/types/frame";
 
   const title: string = "Mis Diseños";
-  let currentUser: User | null = null; // Initialize currentUser to null
   const baseUrl: string = $page.url.origin;
-  let sortedDesigns: FinalDesign[] = [];
-  let loading: boolean = true; // Start with loading set to true
-  let error: string | undefined; // Define error as string or undefined
-  let userData;
+  let sortedDesigns: Item[] = [];
+  let loading: boolean = true;
+  let error: string | undefined;
+  let loadedFor: string | null | undefined = undefined;
 
-  async function getFrames() {
-    console.log(currentUser!.uid);
-
-    userData = await getUserByUid(currentUser!.uid);
+  async function load(uid: string) {
+    loading = true;
+    error = undefined;
 
     try {
-      const response = await fetch(`/api/users/designs/${userData.user.id}`);
+      const user = await getUserByUid(uid);
+      if (!user) throw new Error("Tu cuenta no está registrada en Cartas a Bris");
 
-      if (!response.ok) {
-        throw new Error(`Failed to fetch Frame Designs Finalized`);
-      }
+      const response = await apiFetch(`/api/users/designs/${user.id}`);
+      if (!response.ok) throw new Error(await readApiError(response));
 
-      const frameDesignsData: FrameDesignsData = await response.json();
-
-      sortedDesigns = frameDesignsData.frameDesigns.sort(
-        (a: FinalDesign, b: FinalDesign) => {
-          return (
-            new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
-          );
-        }
-      );
+      const data: FrameDesignsData = await response.json();
+      sortedDesigns = data.frameDesigns; // la API ya las devuelve ordenadas por fecha (más recientes primero)
     } catch (e) {
-      error = e as string;
-      console.log(e);
+      error = (e as Error).message;
     } finally {
-      loading = false; // Ensure loading is set to false after attempt to fetch frames
+      loading = false;
     }
   }
 
-  onMount(async () => {
-    auth.onAuthStateChanged(async (authUser) => {
-      if (authUser) {
-        currentUser = authUser;
-        console.log("User is signed in:", currentUser);
-        if (currentUser != null) {
-          await getFrames();
-        } else {
-          // If the user is not authenticated, you might want to handle it here
-          console.log("User is not authenticated");
-        }
+  // Carga cuando Firebase confirma la sesión (y vuelve a cargar si cambia el usuario).
+  $: if ($authState.ready) {
+    const uid = $authState.user?.uid ?? null;
+    if (uid !== loadedFor) {
+      loadedFor = uid;
+      if (uid) {
+        load(uid);
       } else {
-        console.log("No user signed in");
+        sortedDesigns = [];
+        loading = false;
       }
-    });
-  });
+    }
+  }
 </script>
 
 <Welcome {title}></Welcome>
 
-{#if currentUser == null}
+{#if !$authState.ready}
+  <p>Cargando Diseños...</p>
+{:else if $authState.user == null}
   <p>Inicia Sesión para ver tus diseños</p>
 {:else if loading}
   <p>Cargando Diseños...</p>

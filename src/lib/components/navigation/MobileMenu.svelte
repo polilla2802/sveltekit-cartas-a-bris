@@ -1,9 +1,7 @@
 <script lang="ts">
   import { page } from "$app/stores";
-  import { auth } from "$lib/firebase/firebase";
+  import { authState } from "$lib/firebase/session";
   import { slideRightAnimation } from "$utils/slideRightAnimation";
-  import type { User } from "firebase/auth";
-  import { onMount } from "svelte";
   import {
     takeMeToLogin,
     takeMeToLogout,
@@ -13,7 +11,6 @@
 
   let isOpen: boolean = $page.url.pathname === "/" ? true : false;
   let audio: HTMLAudioElement;
-  let currentUser: User | null; // Define error as string or undefined
 
   function toggleMenu() {
     playSound();
@@ -39,17 +36,7 @@
     }
   }
 
-  onMount(() => {
-    // Listen to auth state changes
-    const unsubscribe = auth.onAuthStateChanged(async (user) => {
-      currentUser = user;
-    });
-
-    // Cleanup listener on component unmount
-    return () => {
-      unsubscribe();
-    };
-  });
+  $: currentUser = $authState.user;
 </script>
 
 <section class="md:hidden">

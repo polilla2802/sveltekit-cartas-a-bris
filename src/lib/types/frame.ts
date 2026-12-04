@@ -1,48 +1,37 @@
-import type { User } from "./user";
+import type { PublicUser } from "./user";
+
+// Tipos de las respuestas JSON de la API. Los ids (BigInt en la BD) llegan como string.
 
 export interface FrameFinalized {
-	id: bigint;
+	id: string;
 	url: string;
-	designId: bigint;
-	name: string | undefined;
-	trackId: string | undefined;
+	designId: string;
+	name: string | null;
+	trackId: string | null;
 	createdAt: string;
-	createdBy: bigint | undefined;
-	createdFor: bigint | undefined;
-	isPublic: boolean | undefined;
-	userCreator: User | undefined;
-	userFor: User | undefined;
-	frame_designs: FrameDesign | undefined;
+	createdBy: string | null;
+	createdFor: string | null;
+	isPublic: boolean | null;
+	userCreator: PublicUser | null;
+	userFor: PublicUser | null;
+	frame_designs: Pick<FrameDesign, "id" | "name" | "url" | "isPublic"> | null;
 }
 
 export interface FrameDesign {
-	id: bigint;
-	url: string | undefined;
-	typeId: bigint | undefined;
-	name: string | undefined;
+	id: string;
+	url: string | null;
+	typeId: string | null;
+	name: string | null;
 	createdAt: string;
-	createdBy: bigint | undefined;
-	isPublic: boolean | undefined;
-	user: User | undefined;
-	frame_types: FrameType | undefined;
+	createdBy: string | null;
+	isPublic: boolean | null;
+	user: PublicUser | null;
+	frame_types: FrameType | null;
 }
 
 export interface FrameType {
-	id: bigint;
-	type: string | undefined;
-	createdAt: string;
-}
-
-export interface FrameDesignData {
-	frameDesign: FrameDesign;
-	qrCode: string;
-	error?: string;
-}
-
-export interface FrameFinalizedData {
-	frameFinalized: FrameFinalized;
-	qrCode: string;
-	error?: string;
+	id: string;
+	type: string | null;
 }
 
 export interface FrameDesignsData {

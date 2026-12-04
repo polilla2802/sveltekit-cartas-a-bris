@@ -1,15 +1,14 @@
 <script lang="ts">
   import { page } from "$app/stores"; // Import the page store from SvelteKit
-  import { onMount } from "svelte";
   import FrameDesign from "$lib/components/frames/FrameDesign.svelte";
   import Welcome from "$lib/components/messages/Welcome.svelte";
-  import type { FrameDesignsData } from "$lib/types/frame";
+  import type { PageData } from "./$types";
   import { afterNavigate, beforeNavigate } from "$app/navigation";
 
-  export let data: FrameDesignsData;
+  export let data: PageData;
   const baseUrl: string = $page.url.origin;
   const title: string = "Diseños";
-  let loading = true;
+  let loading = false;
 
   // Set up navigation event listeners
   beforeNavigate(() => {
@@ -20,9 +19,6 @@
     loading = false;
   });
 
-  onMount(() => {
-    console.log("Component has mounted", data);
-  });
 </script>
 
 <Welcome {title}></Welcome>

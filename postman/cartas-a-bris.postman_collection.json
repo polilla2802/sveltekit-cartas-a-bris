@@ -1,0 +1,1179 @@
+{
+  "info": {
+    "_postman_id": "3b23f7ad-644d-465c-846e-09dc0dfd6911",
+    "name": "Cartas a Bris API",
+    "description": "API REST de **Cartas a Bris** (SvelteKit + Prisma + Firebase).\n\n## Cómo usarla\n1. Importa también los entornos `Cartas a Bris - dev` y `Cartas a Bris - prod` y elige uno.\n2. En el entorno, rellena `firebaseApiKey` (= `VITE_FIREBASE_API_KEY` del `.env` correspondiente), `firebaseEmail` y `firebasePassword`. Con eso el token se obtiene y renueva solo. Si entras con Google, pega en `token` el valor de la cookie `__session` de la web.\n3. Ejecuta **0. Autenticación → Mi perfil** para guardar tu `userId`.\n4. Para crear una carta: busca el destinatario en **Usuarios → Directorio**, pon su id en `recipientId`, elige `designId` y ejecuta **Cartas → Crear carta** (selecciona la imagen en el campo `file`).\n\n## Convenciones\n- Cuerpo `multipart/form-data`; los ids llegan como string.\n- Auth: `Authorization: Bearer {{token}}` (heredado de la colección).\n- Errores `{ message }`: 400 dato inválido · 401 sin token · 403 sin permiso · 404 no existe · 409 conflicto.\n- Acceso: 🌐 público · 👤 con sesión · 🔒 dueño o admin · 🛡️ solo admin.\n\n⚠️ Las peticiones DELETE borran datos reales. No ejecutes la colección completa con el Runner, y menos contra prod.\n\nLos tokens y los ids son distintos en dev y prod (proyectos de Firebase y bases de datos diferentes): por eso se guardan en el entorno.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{token}}",
+        "type": "string"
+      }
+    ]
+  },
+  "event": [
+    {
+      "listen": "prerequest",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "// Renueva el ID token de Firebase antes de cada petición si hay email y contraseña configurados",
+          "// y el token falta o está a punto de caducar (dura 1 hora).",
+          "const get = (key) => pm.variables.get(key);",
+          "const scope = pm.environment.name ? pm.environment : pm.collectionVariables;",
+          "const apiKey = get(\"firebaseApiKey\");",
+          "const email = get(\"firebaseEmail\");",
+          "const password = get(\"firebasePassword\");",
+          "const expiresAt = Number(get(\"tokenExpiresAt\") || 0);",
+          "const isTokenRequest = pm.request.url.toString().includes(\"identitytoolkit\");",
+          "",
+          "if (!isTokenRequest && apiKey && email && password && (!get(\"token\") || Date.now() > expiresAt - 60000)) {",
+          "  pm.sendRequest({",
+          "    url: \"https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=\" + apiKey,",
+          "    method: \"POST\",",
+          "    header: { \"Content-Type\": \"application/json\" },",
+          "    body: { mode: \"raw\", raw: JSON.stringify({ email, password, returnSecureToken: true }) },",
+          "  }, (err, res) => {",
+          "    if (err || res.code !== 200) {",
+          "      console.warn(\"No se pudo renovar el token de Firebase\", err || res.json());",
+          "      return;",
+          "    }",
+          "    const body = res.json();",
+          "    scope.set(\"token\", body.idToken);",
+          "    scope.set(\"tokenExpiresAt\", String(Date.now() + Number(body.expiresIn) * 1000));",
+          "    scope.set(\"firebaseUid\", body.localId);",
+          "  });",
+          "}"
+        ]
+      }
+    }
+  ],
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:3000",
+      "description": "Por defecto si no eliges entorno"
+    }
+  ],
+  "item": [
+    {
+      "name": "0. Autenticación",
+      "description": "Cómo obtener el ID token de Firebase (dura 1 hora).\n\n- **Cuenta con email y contraseña**: rellena `firebaseApiKey`, `firebaseEmail` y `firebasePassword` en el entorno. El script de la colección renueva el token solo antes de cada petición. También puedes ejecutar la petición de abajo a mano.\n- **Cuenta de Google**: inicia sesión en la web, copia el valor de la cookie `__session` (DevTools → Application → Cookies) y pégalo en la variable `token`.",
+      "item": [
+        {
+          "name": "Obtener token (email y contraseña)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const scope = pm.environment.name ? pm.environment : pm.collectionVariables;",
+                  "pm.test(\"Login correcto\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.code === 200) {",
+                  "  const body = pm.response.json();",
+                  "  scope.set(\"token\", body.idToken);",
+                  "  scope.set(\"tokenExpiresAt\", String(Date.now() + Number(body.expiresIn) * 1000));",
+                  "  scope.set(\"firebaseUid\", body.localId);",
+                  "  console.log(\"Token guardado. firebaseUid =\", body.localId);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{firebaseEmail}}\",\n  \"password\": \"{{firebasePassword}}\",\n  \"returnSecureToken\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key={{firebaseApiKey}}",
+              "protocol": "https",
+              "host": [
+                "identitytoolkit",
+                "googleapis",
+                "com"
+              ],
+              "path": [
+                "v1",
+                "accounts:signInWithPassword"
+              ],
+              "query": [
+                {
+                  "key": "key",
+                  "value": "{{firebaseApiKey}}"
+                }
+              ]
+            },
+            "description": "Inicia sesión en Firebase Auth (REST) y guarda `token`, `tokenExpiresAt` y `firebaseUid` en el entorno activo. Solo sirve para cuentas con email y contraseña."
+          }
+        },
+        {
+          "name": "Mi perfil (guarda userId)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/users/firebase/{{firebaseUid}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "users",
+                "firebase",
+                "{{firebaseUid}}"
+              ]
+            },
+            "description": "Busca tu perfil en la BD por tu uid de Firebase y guarda tu id interno en `userId`. Ejecútala una vez después de obtener el token. 404 = tu cuenta de Firebase aún no está registrada (usa *Usuarios → Registrar mi perfil*)."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const scope = pm.environment.name ? pm.environment : pm.collectionVariables;",
+                  "if (pm.response.code === 200) {",
+                  "  const id = pm.response.json().user.id;",
+                  "  if (id) { scope.set(\"userId\", id); console.log(\"userId =\", id); }",
+                  "}"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "1. Tipos de diseño",
+      "description": "Catálogo de tipos (romantic, christmas…). Leer es público; crear, editar y borrar es **solo para admin** (uid en `ADMIN_UIDS`).",
+      "item": [
+        {
+          "name": "Listar tipos",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/frames/types",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "frames",
+                "types"
+              ]
+            },
+            "description": "🌐 Público. Todos los tipos con sus diseños públicos. Respuesta: `{ frameData }`."
+          }
+        },
+        {
+          "name": "Ver tipo",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/frames/types/{{typeId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "frames",
+                "types",
+                "{{typeId}}"
+              ]
+            },
+            "description": "🌐 Público. Respuesta: `{ frameType }`."
+          }
+        },
+        {
+          "name": "Crear tipo",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/frames/types",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "frames",
+                "types"
+              ]
+            },
+            "description": "🛡️ Solo admin. Guarda el id creado en `typeId`.",
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "type",
+                  "value": "flowers",
+                  "type": "text",
+                  "description": "Nombre del tipo (obligatorio)",
+                  "disabled": false
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const scope = pm.environment.name ? pm.environment : pm.collectionVariables;",
+                  "if (pm.response.code === 200) {",
+                  "  const id = pm.response.json().id;",
+                  "  if (id) { scope.set(\"typeId\", id); console.log(\"typeId =\", id); }",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Editar tipo",
+          "request": {
+            "method": "PUT",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/frames/types/{{typeId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "frames",
+                "types",
+                "{{typeId}}"
+              ]
+            },
+            "description": "🛡️ Solo admin.",
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "type",
+                  "value": "flowers",
+                  "type": "text",
+                  "description": "Nuevo nombre",
+                  "disabled": false
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Borrar tipo",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/frames/types/{{typeId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "frames",
+                "types",
+                "{{typeId}}"
+              ]
+            },
+            "description": "🛡️ Solo admin. ⚠️ Borra en cascada los diseños de ese tipo (falla con 409 si alguno tiene cartas)."
+          }
+        }
+      ]
+    },
+    {
+      "name": "2. Diseños",
+      "description": "Plantillas sobre las que se hacen las cartas. Un diseño privado solo lo ve su autor (o un admin).",
+      "item": [
+        {
+          "name": "Listar diseños visibles",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/frames/designs",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "frames",
+                "designs"
+              ]
+            },
+            "description": "🌐 Públicos + los tuyos si envías token (todos si eres admin). Respuesta: `{ frameDesigns }`."
+          }
+        },
+        {
+          "name": "Listar diseños públicos",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/frames/designs/public",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "frames",
+                "designs",
+                "public"
+              ]
+            },
+            "description": "🌐 Público. Respuesta: `{ frameDesigns }`."
+          }
+        },
+        {
+          "name": "Ver diseño",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/frames/designs/{{designId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "frames",
+                "designs",
+                "{{designId}}"
+              ]
+            },
+            "description": "🌐 Si es público. Si es privado y no es tuyo → 403. Respuesta: `{ frameDesign }`."
+          }
+        },
+        {
+          "name": "Crear diseño",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/frames/designs",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "frames",
+                "designs"
+              ]
+            },
+            "description": "👤 Requiere sesión. El autor eres tú. Guarda el id creado en `designId`.",
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "file",
+                  "type": "file",
+                  "src": [],
+                  "description": "Imagen del diseño (obligatoria, image/*, máx. 10 MB). Selecciónala en Postman."
+                },
+                {
+                  "key": "name",
+                  "value": "Mi diseño",
+                  "type": "text",
+                  "description": "Nombre (opcional)",
+                  "disabled": false
+                },
+                {
+                  "key": "typeId",
+                  "value": "{{typeId}}",
+                  "type": "text",
+                  "description": "Id del tipo (obligatorio). Ver *Listar tipos*",
+                  "disabled": false
+                },
+                {
+                  "key": "isPublic",
+                  "value": "false",
+                  "type": "text",
+                  "description": "\"true\" o \"false\" (obligatorio)",
+                  "disabled": false
+                },
+                {
+                  "key": "createdAt",
+                  "value": "",
+                  "type": "text",
+                  "description": "Fecha en milisegundos desde epoch (opcional; por defecto ahora)",
+                  "disabled": true
+                },
+                {
+                  "key": "userId",
+                  "value": "",
+                  "type": "text",
+                  "description": "Solo admin: crear a nombre de otro usuario",
+                  "disabled": true
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const scope = pm.environment.name ? pm.environment : pm.collectionVariables;",
+                  "if (pm.response.code === 200) {",
+                  "  const id = pm.response.json().frameDesign.id;",
+                  "  if (id) { scope.set(\"designId\", id); console.log(\"designId =\", id); }",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Editar diseño",
+          "request": {
+            "method": "PUT",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/frames/designs/{{designId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "frames",
+                "designs",
+                "{{designId}}"
+              ]
+            },
+            "description": "🔒 Solo el autor o un admin. Todos los campos son opcionales: activa los que quieras cambiar.",
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "file",
+                  "type": "file",
+                  "src": [],
+                  "description": "Nueva imagen (opcional)",
+                  "disabled": true
+                },
+                {
+                  "key": "name",
+                  "value": "Mi diseño (editado)",
+                  "type": "text",
+                  "description": "Nuevo nombre",
+                  "disabled": false
+                },
+                {
+                  "key": "typeId",
+                  "value": "{{typeId}}",
+                  "type": "text",
+                  "description": "Nuevo tipo",
+                  "disabled": true
+                },
+                {
+                  "key": "isPublic",
+                  "value": "true",
+                  "type": "text",
+                  "description": "\"true\" o \"false\"",
+                  "disabled": true
+                },
+                {
+                  "key": "createdAt",
+                  "value": "",
+                  "type": "text",
+                  "description": "Milisegundos desde epoch",
+                  "disabled": true
+                },
+                {
+                  "key": "userId",
+                  "value": "",
+                  "type": "text",
+                  "description": "Solo admin: cambiar el autor",
+                  "disabled": true
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Borrar diseño",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/frames/designs/{{designId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "frames",
+                "designs",
+                "{{designId}}"
+              ]
+            },
+            "description": "🔒 Solo el autor o un admin. 409 si alguna carta usa este diseño."
+          }
+        }
+      ]
+    },
+    {
+      "name": "3. Cartas",
+      "description": "Cartas terminadas. Una carta privada solo la ven su autor, su destinatario o un admin.",
+      "item": [
+        {
+          "name": "Listar cartas visibles",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/frames/finalized",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "frames",
+                "finalized"
+              ]
+            },
+            "description": "🌐 Públicas + las que creaste o recibiste si envías token (todas si eres admin). Respuesta: `{ framesFinalized }`."
+          }
+        },
+        {
+          "name": "Listar cartas públicas",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/frames/finalized/public",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "frames",
+                "finalized",
+                "public"
+              ]
+            },
+            "description": "🌐 Público. Respuesta: `{ framesFinalized }`."
+          }
+        },
+        {
+          "name": "Ver carta",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/frames/finalized/{{frameId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "frames",
+                "finalized",
+                "{{frameId}}"
+              ]
+            },
+            "description": "🌐 Si es pública. Si es privada y no eres autor ni destinatario → 403. Respuesta: `{ frameFinalized }`."
+          }
+        },
+        {
+          "name": "Crear carta",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/frames/finalized",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "frames",
+                "finalized"
+              ]
+            },
+            "description": "👤 Requiere sesión. El autor eres tú. Guarda el id creada en `frameId`.\n\nAntes: obtén el token, elige `designId` y pon el id del destinatario en `recipientId`.",
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "file",
+                  "type": "file",
+                  "src": [],
+                  "description": "Imagen de la carta (obligatoria, image/*, máx. 10 MB). Selecciónala en Postman."
+                },
+                {
+                  "key": "name",
+                  "value": "Feliz aniversario",
+                  "type": "text",
+                  "description": "Título de la carta (obligatorio)",
+                  "disabled": false
+                },
+                {
+                  "key": "designId",
+                  "value": "{{designId}}",
+                  "type": "text",
+                  "description": "Diseño usado (obligatorio). Debe ser público o tuyo",
+                  "disabled": false
+                },
+                {
+                  "key": "createdForId",
+                  "value": "{{recipientId}}",
+                  "type": "text",
+                  "description": "Id del destinatario (obligatorio). Búscalo en *Usuarios → Directorio*",
+                  "disabled": false
+                },
+                {
+                  "key": "isPublic",
+                  "value": "false",
+                  "type": "text",
+                  "description": "\"true\" o \"false\" (obligatorio)",
+                  "disabled": false
+                },
+                {
+                  "key": "trackId",
+                  "value": "",
+                  "type": "text",
+                  "description": "Canción de Spotify: id o enlace https://open.spotify.com/track/... (opcional)",
+                  "disabled": true
+                },
+                {
+                  "key": "createdAt",
+                  "value": "",
+                  "type": "text",
+                  "description": "Milisegundos desde epoch (opcional; por defecto ahora)",
+                  "disabled": true
+                },
+                {
+                  "key": "userId",
+                  "value": "",
+                  "type": "text",
+                  "description": "Solo admin: crear a nombre de otro usuario",
+                  "disabled": true
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const scope = pm.environment.name ? pm.environment : pm.collectionVariables;",
+                  "if (pm.response.code === 200) {",
+                  "  const id = pm.response.json().frameFinalized.id;",
+                  "  if (id) { scope.set(\"frameId\", id); console.log(\"frameId =\", id); }",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Editar carta",
+          "request": {
+            "method": "PUT",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/frames/finalized/{{frameId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "frames",
+                "finalized",
+                "{{frameId}}"
+              ]
+            },
+            "description": "🔒 Solo el autor o un admin. Todos los campos son opcionales: activa los que quieras cambiar.",
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "file",
+                  "type": "file",
+                  "src": [],
+                  "description": "Nueva imagen (opcional)",
+                  "disabled": true
+                },
+                {
+                  "key": "name",
+                  "value": "Feliz aniversario (editada)",
+                  "type": "text",
+                  "description": "Nuevo título",
+                  "disabled": false
+                },
+                {
+                  "key": "designId",
+                  "value": "{{designId}}",
+                  "type": "text",
+                  "description": "Nuevo diseño",
+                  "disabled": true
+                },
+                {
+                  "key": "createdForId",
+                  "value": "{{recipientId}}",
+                  "type": "text",
+                  "description": "Nuevo destinatario",
+                  "disabled": true
+                },
+                {
+                  "key": "isPublic",
+                  "value": "true",
+                  "type": "text",
+                  "description": "\"true\" o \"false\"",
+                  "disabled": true
+                },
+                {
+                  "key": "trackId",
+                  "value": "",
+                  "type": "text",
+                  "description": "Id o enlace de Spotify",
+                  "disabled": true
+                },
+                {
+                  "key": "createdAt",
+                  "value": "",
+                  "type": "text",
+                  "description": "Milisegundos desde epoch",
+                  "disabled": true
+                },
+                {
+                  "key": "userId",
+                  "value": "",
+                  "type": "text",
+                  "description": "Solo admin: cambiar el autor",
+                  "disabled": true
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Borrar carta",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/frames/finalized/{{frameId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "frames",
+                "finalized",
+                "{{frameId}}"
+              ]
+            },
+            "description": "🔒 Solo el autor o un admin."
+          }
+        },
+        {
+          "name": "Cartas de un diseño",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/frames/finalized/design/{{designId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "frames",
+                "finalized",
+                "design",
+                "{{designId}}"
+              ]
+            },
+            "description": "🌐 Cartas que usan el diseño, filtradas a las que puedes ver."
+          }
+        },
+        {
+          "name": "Borrar cartas de un diseño",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/frames/finalized/design/{{designId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "frames",
+                "finalized",
+                "design",
+                "{{designId}}"
+              ]
+            },
+            "description": "🛡️ Solo admin. ⚠️ Borra todas las cartas que usan el diseño, de cualquier usuario."
+          }
+        },
+        {
+          "name": "Cartas recibidas por un usuario",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/frames/created-for/{{userId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "frames",
+                "created-for",
+                "{{userId}}"
+              ]
+            },
+            "description": "🔒 Solo el propio usuario o un admin. Incluye privadas."
+          }
+        },
+        {
+          "name": "Borrar cartas recibidas por un usuario",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/frames/created-for/{{userId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "frames",
+                "created-for",
+                "{{userId}}"
+              ]
+            },
+            "description": "🔒 Solo el propio usuario o un admin. ⚠️ Borra todas las cartas que recibió."
+          }
+        }
+      ]
+    },
+    {
+      "name": "4. Usuarios",
+      "description": "Perfiles de la BD (enlazados a Firebase por `firebaseUid`). Email, teléfono y uid solo los ve el propio usuario o un admin.",
+      "item": [
+        {
+          "name": "Directorio de usuarios",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/users",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "users"
+              ]
+            },
+            "description": "👤 Requiere sesión. Devuelve `{ id, userName, name }` de cada usuario para encontrar el destinatario de una carta (perfiles completos si eres admin). Copia el `id` del destinatario a la variable `recipientId`."
+          }
+        },
+        {
+          "name": "Registrar mi perfil",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/users",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "users"
+              ]
+            },
+            "description": "Requiere token de Firebase de una cuenta **sin** perfil todavía (409 si ya existe). `firebaseUid` y `email` salen del token. Si no envías `userName`, se genera uno único. Guarda el id en `userId`.",
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "userName",
+                  "value": "",
+                  "type": "text",
+                  "description": "Nombre de usuario único (opcional)",
+                  "disabled": true
+                },
+                {
+                  "key": "name",
+                  "value": "",
+                  "type": "text",
+                  "description": "Nombre completo (opcional; por defecto el de Firebase)",
+                  "disabled": true
+                },
+                {
+                  "key": "phoneNumber",
+                  "value": "",
+                  "type": "text",
+                  "description": "Teléfono (opcional)",
+                  "disabled": true
+                },
+                {
+                  "key": "gender",
+                  "value": "",
+                  "type": "text",
+                  "description": "M, F u O (opcional)",
+                  "disabled": true
+                },
+                {
+                  "key": "age",
+                  "value": "",
+                  "type": "text",
+                  "description": "0 a 120 (opcional)",
+                  "disabled": true
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const scope = pm.environment.name ? pm.environment : pm.collectionVariables;",
+                  "if (pm.response.code === 200) {",
+                  "  const id = pm.response.json().user.id;",
+                  "  if (id) { scope.set(\"userId\", id); console.log(\"userId =\", id); }",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Ver perfil",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/users/{{userId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "users",
+                "{{userId}}"
+              ]
+            },
+            "description": "🔒 Solo el propio usuario o un admin. Respuesta: `{ user }`."
+          }
+        },
+        {
+          "name": "Ver perfil por uid de Firebase",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/users/firebase/{{firebaseUid}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "users",
+                "firebase",
+                "{{firebaseUid}}"
+              ]
+            },
+            "description": "🔒 Solo el propio usuario o un admin. 404 si aún no está registrado."
+          }
+        },
+        {
+          "name": "Editar perfil",
+          "request": {
+            "method": "PUT",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/users/{{userId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "users",
+                "{{userId}}"
+              ]
+            },
+            "description": "🔒 Solo el propio usuario o un admin. Todos opcionales. `firebaseUid` y `email` no se pueden cambiar.",
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "userName",
+                  "value": "",
+                  "type": "text",
+                  "description": "Nuevo nombre de usuario",
+                  "disabled": true
+                },
+                {
+                  "key": "name",
+                  "value": "",
+                  "type": "text",
+                  "description": "Nuevo nombre completo",
+                  "disabled": true
+                },
+                {
+                  "key": "phoneNumber",
+                  "value": "",
+                  "type": "text",
+                  "description": "Teléfono",
+                  "disabled": true
+                },
+                {
+                  "key": "gender",
+                  "value": "",
+                  "type": "text",
+                  "description": "M, F u O",
+                  "disabled": true
+                },
+                {
+                  "key": "age",
+                  "value": "",
+                  "type": "text",
+                  "description": "0 a 120",
+                  "disabled": true
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Borrar perfil",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/users/{{userId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "users",
+                "{{userId}}"
+              ]
+            },
+            "description": "🔒 Solo el propio usuario o un admin. ⚠️ Borra el perfil de la BD (sus cartas y diseños quedan sin autor). No borra la cuenta de Firebase."
+          }
+        },
+        {
+          "name": "Cartas creadas por un usuario",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/users/frames/{{userId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "users",
+                "frames",
+                "{{userId}}"
+              ]
+            },
+            "description": "🔒 Solo el propio usuario o un admin. Incluye privadas."
+          }
+        },
+        {
+          "name": "Borrar cartas creadas por un usuario",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/users/frames/{{userId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "users",
+                "frames",
+                "{{userId}}"
+              ]
+            },
+            "description": "🔒 Solo el propio usuario o un admin. ⚠️ Borra todas sus cartas."
+          }
+        },
+        {
+          "name": "Diseños de un usuario",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/users/designs/{{userId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "users",
+                "designs",
+                "{{userId}}"
+              ]
+            },
+            "description": "🔒 Solo el propio usuario o un admin. Incluye privados."
+          }
+        },
+        {
+          "name": "Borrar diseños de un usuario",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/users/designs/{{userId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "users",
+                "designs",
+                "{{userId}}"
+              ]
+            },
+            "description": "🔒 Solo el propio usuario o un admin. ⚠️ Borra todos sus diseños (409 si alguno tiene cartas)."
+          }
+        }
+      ]
+    }
+  ]
+}

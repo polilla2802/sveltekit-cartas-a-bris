@@ -3,23 +3,30 @@ import type { RequestHandler } from "./$types";
 import prisma from "#lib/prisma.ts";
 import { parseId, rethrow } from "#lib/server/http.ts";
 import { canSeeDesign } from "#lib/server/permissions.ts";
+import { readShareToken } from "#lib/server/sharing.ts";
 import { imageDownloadUrl } from "#lib/server/storage.ts";
 
 /**
  * Descarga la imagen de un diseño (302 a un enlace firmado de 5 minutos).
- * Mismos permisos que ver el diseño: 403 si es privado y no es tuyo.
+ * Mismos permisos que ver el diseño (incluido el enlace secreto `?k=`); 403 si no.
  */
-export const GET: RequestHandler = async ({ params, locals }) => {
+export const GET: RequestHandler = async ({ params, locals, url }) => {
   const id = parseId(params.id, "Frame Design ID");
 
   let target: string;
   try {
     const design = await prisma.frame_designs.findUnique({
       where: { id },
-      select: { url: true, name: true, isPublic: true, createdBy: true },
+      select: {
+        url: true,
+        name: true,
+        isPublic: true,
+        createdBy: true,
+        shareToken: true,
+      },
     });
     if (!design) throw error(404, "Diseño no encontrado");
-    if (!canSeeDesign(locals.user, design)) {
+    if (!canSeeDesign(locals.user, design, readShareToken(url))) {
       throw error(403, "No tienes permiso para ver este diseño");
     }
     if (!design.url) throw error(404, "El diseño no tiene imagen");

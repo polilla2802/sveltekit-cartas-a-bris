@@ -7,8 +7,11 @@ export const load: PageServerLoad = async ({ params, fetch, url }) => {
 
   try {
     // La API aplica los permisos con la sesión de la cookie __session (fetch la reenvía).
+    // Enlace secreto (?k=): se pasa a la API, que lo comprueba.
+    const key = url.searchParams.get("k");
+    const query = key ? `?k=${encodeURIComponent(key)}` : "";
     const response = await fetch(
-      `/api/frames/finalized/${encodeURIComponent(id)}`,
+      `/api/frames/finalized/${encodeURIComponent(id)}${query}`,
     );
 
     if (response.status === 403) {
@@ -35,7 +38,16 @@ export const load: PageServerLoad = async ({ params, fetch, url }) => {
 
     const { frameFinalized }: { frameFinalized: FrameFinalized } =
       await response.json();
-    const qrCode = await getQRCodeImage(url.origin, id, FrameTypes.finalized);
+    // En una privada, el QR lleva el enlace secreto (el del autor, o el que se usó para entrar).
+    const qrToken = frameFinalized.isPublic
+      ? null
+      : (frameFinalized.shareToken ?? key);
+    const qrCode = await getQRCodeImage(
+      url.origin,
+      id,
+      FrameTypes.finalized,
+      qrToken,
+    );
 
     return { frameFinalized, forbidden: false, error: null, qrCode };
   } catch (error) {

@@ -7,6 +7,7 @@
   import { authState } from "#lib/firebase/session.ts";
   import { getAppUser } from "#lib/firebase/appUser.ts";
   import ShareBar from "#lib/components/share/ShareBar.svelte";
+  import AccessPanel from "#lib/components/share/AccessPanel.svelte";
   import type { PageData } from "./$types";
 
   interface Props {
@@ -52,6 +53,26 @@
         .catch(() => {});
     }
   });
+
+  // Enlace que se comparte: en una privada, el secreto (el del autor o el ?k= con el que se entró).
+  let pageLink = $derived(
+    data.frameFinalized
+      ? `${baseUrl}/finalizado/${data.frameFinalized.id}`
+      : baseUrl,
+  );
+  let shareKey = $derived(
+    data.frameFinalized && !data.frameFinalized.isPublic
+      ? (data.frameFinalized.shareToken ?? page.url.searchParams.get("k"))
+      : null,
+  );
+  let keyQuery = $derived(shareKey ? `?k=${encodeURIComponent(shareKey)}` : "");
+  let shareNote = $derived(
+    !data.frameFinalized || data.frameFinalized.isPublic
+      ? null
+      : shareKey
+        ? "Es un enlace secreto: cualquiera que lo tenga puede verla."
+        : "Es privada: el enlace solo funciona para quien ya puede verla, con la sesión iniciada.",
+  );
 </script>
 
 <svelte:head>
@@ -132,14 +153,23 @@
       />
     </div>
     <ShareBar
-      url={`${baseUrl}/finalizado/${data.frameFinalized.id}`}
+      url={`${pageLink}${keyQuery}`}
       title={data.frameFinalized.name ?? "Carta"}
       text={`Te comparto una carta de Cartas a Bris: ${data.frameFinalized.name ?? ""}`}
-      downloadHref={`/api/frames/finalized/${data.frameFinalized.id}/image`}
+      downloadHref={`/api/frames/finalized/${data.frameFinalized.id}/image${keyQuery}`}
       qrCode={data.qrCode}
       fileName={`carta-${data.frameFinalized.id}`}
-      isPrivate={!data.frameFinalized.isPublic}
+      note={shareNote}
     />
+    {#if isOwner}
+      <AccessPanel
+        kind="finalized"
+        id={data.frameFinalized.id}
+        link={pageLink}
+        shareToken={data.frameFinalized.shareToken}
+        isPublic={!!data.frameFinalized.isPublic}
+      />
+    {/if}
   {:else if data.error}
     <p class="mt-4 text-center text-red-500">{data.error}</p>
     <!-- This block should rarely be reached if we handle errors properly in load -->

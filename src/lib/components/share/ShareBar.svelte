@@ -16,8 +16,8 @@
     qrCode?: string | null;
     /** Nombre del archivo del QR, sin extensión. */
     fileName?: string;
-    /** Privada: el enlace solo funciona para quien ya tiene acceso. */
-    isPrivate?: boolean;
+    /** Aviso bajo los botones (p. ej. quién puede abrir el enlace si es privada). */
+    note?: string | null;
   }
 
   let {
@@ -27,7 +27,7 @@
     downloadHref = null,
     qrCode = null,
     fileName = "carta",
-    isPrivate = false,
+    note = null,
   }: Props = $props();
 
   let canShare = $state(false);
@@ -131,11 +131,8 @@
     {/if}
   </div>
 
-  {#if isPrivate}
-    <small class="share-note">
-      Es privada: el enlace solo funciona para quien ya puede verla, con la
-      sesión iniciada.
-    </small>
+  {#if note}
+    <small class="share-note">{note}</small>
   {/if}
 </div>
 

@@ -94,6 +94,8 @@ erDiagram
     user ||--o{ frames_finalized : "recibe (createdFor → forUserId)"
     frame_types ||--o{ frame_designs : "clasifica (typeId)"
     frame_designs ||--o{ frames_finalized : "se usa en (designId)"
+    frames_finalized ||--o{ frame_shares : "compartida con"
+    user ||--o{ frame_shares : "la ve en Compartidas conmigo"
 
     user {
         BigInt id PK
@@ -116,6 +118,9 @@ erDiagram
         BigInt typeId FK
         BigInt createdBy FK "columna userId"
         Boolean isPublic
+        String shareToken UK "enlace secreto (?k=)"
+        String sourceUrl "origen de la imagen (Pixabay…)"
+        String sourceCredit "autor, para la atribución"
     }
     frames_finalized {
         BigInt id PK
@@ -126,6 +131,12 @@ erDiagram
         BigInt createdBy FK "columna userId"
         BigInt createdFor FK "columna forUserId"
         Boolean isPublic
+        String shareToken UK "enlace secreto (?k=)"
+    }
+    frame_shares {
+        BigInt id PK
+        BigInt frameId FK
+        BigInt userId FK
     }
 ```
 
@@ -136,6 +147,8 @@ Notas:
 - Al borrar un `frame_type` se borran sus diseños en cascada. **No** se puede borrar un diseño que tenga cartas (FK `ON DELETE RESTRICT`); la API responde `409`.
 - Si se borra un usuario, sus diseños y cartas quedan con `createdBy`/`createdFor = NULL`.
 - La tabla `user` **no guarda contraseñas**: la contraseña la gestiona Firebase.
+- `frame_shares` tiene un índice único `(frameId, userId)` y sus filas se borran en cascada al borrar la carta o el usuario.
+- **`shareToken` nunca sale de la BD por accidente**: el cliente de Prisma ([src/lib/prisma.ts](src/lib/prisma.ts)) lo omite en todas las consultas (`omit` global). Solo lo leen las comprobaciones de permisos (`omit: { shareToken: false }` o `select`) y solo se devuelve al autor o a un admin.
 
 ### Serialización de BigInt
 
@@ -204,19 +217,21 @@ La API devuelve los listados ya ordenados por `createdAt` descendente.
 
 Los permisos se deciden **en el servidor** ([src/lib/server/permissions.ts](src/lib/server/permissions.ts)):
 
-| Recurso                    | Lo puede ver                         | Lo puede editar o borrar     |
-| -------------------------- | ------------------------------------ | ---------------------------- |
-| Carta pública              | Todos                                | Su autor o un admin          |
-| Carta privada              | Su autor, su destinatario o un admin | Su autor o un admin          |
-| Diseño público             | Todos                                | Su autor o un admin          |
-| Diseño privado             | Su autor o un admin                  | Su autor o un admin          |
-| Tipos de diseño            | Todos                                | Solo admin                   |
-| Perfil de usuario completo | El propio usuario o un admin         | El propio usuario o un admin |
+| Recurso                    | Lo puede ver                                                                                               | Lo puede editar o borrar     |
+| -------------------------- | ---------------------------------------------------------------------------------------------------------- | ---------------------------- |
+| Carta pública              | Todos                                                                                                      | Su autor o un admin          |
+| Carta privada              | Su autor, su destinatario, los usuarios con los que se compartió, quien tenga el enlace secreto o un admin | Su autor o un admin          |
+| Diseño público             | Todos                                                                                                      | Su autor o un admin          |
+| Diseño privado             | Su autor, quien tenga el enlace secreto o un admin                                                         | Su autor o un admin          |
+| Tipos de diseño            | Todos                                                                                                      | Solo admin                   |
+| Perfil de usuario completo | El propio usuario o un admin                                                                               | El propio usuario o un admin |
 
 - En las respuestas, el autor y el destinatario solo incluyen `{ id, userName }`. Nunca se exponen email, teléfono ni `firebaseUid`.
 - Al crear una carta solo se puede usar un diseño público o propio.
 - El autor (`createdBy`) siempre es el usuario de la sesión. Un admin puede indicar `userId` para crear a nombre de otra persona.
 - **Admin**: usuarios cuyo uid de Firebase está en la variable `ADMIN_UIDS`.
+- **Enlace secreto.** `/finalizado/<id>?k=<token>` (o `/diseños/<id>?k=…`) deja ver una carta o diseño privados sin sesión. El token son 32 bytes aleatorios (base64url, 43 caracteres) y se compara en tiempo constante ([sharing.ts](src/lib/server/sharing.ts)). Lo crea, cambia o desactiva el autor; al cambiarlo, el anterior deja de funcionar. Las APIs de lectura (`GET /api/frames/.../:id` y `/image`) aceptan el mismo `?k=`.
+- **Compartir con usuarios** (solo cartas). El autor añade usuarios de la app, que ven la carta en `/compartidas-conmigo` y en el listado de cartas visibles. Cada usuario puede quitarse de la lista.
 
 En `/finalizado/[id]` y `/diseños/[id]`, si la API responde `403` el `load` devuelve `forbidden: true` **sin los datos de la carta**, y la página muestra "No tienes permiso". Mientras el navegador resincroniza la sesión con el servidor, la página muestra "Cargando…" en lugar del aviso.
 
@@ -230,7 +245,8 @@ En `/finalizado/[id]` y `/diseños/[id]`, si la API responde `403` el `load` dev
   - _Copiar enlace_: portapapeles, o un `prompt` con el enlace si el navegador no deja.
   - _Descargar imagen_: `GET /api/frames/finalized/:id/image` o `/api/frames/designs/:id/image`. Comprueba los mismos permisos que ver la carta o el diseño y responde con un `302` a una URL firmada de Cloud Storage (V4, 5 minutos) con `Content-Disposition: attachment` y un nombre legible. La firma se hace en local con la cuenta de servicio. No se sirve la imagen desde nuestra función porque Vercel limita las respuestas a 4,5 MB y las imágenes pueden ocupar 10 MB.
   - _Descargar QR_: el PNG del QR.
-- En una carta o un diseño privados se avisa de que el enlace solo funciona para quien ya puede verlos.
+- En una carta o un diseño privados se avisa de que el enlace solo funciona para quien ya puede verlos. Si hay enlace secreto, los botones, la descarga y el QR usan el enlace con `?k=`, y el aviso dice que cualquiera con el enlace puede verla.
+- **Panel del autor** ([AccessPanel.svelte](src/lib/components/share/AccessPanel.svelte)), plegado bajo los botones, solo para el autor: crear, copiar, cambiar o desactivar el enlace secreto y, en las cartas, compartir con usuarios (buscador) o dejar de hacerlo. Tras cada cambio se recargan los datos de la página (`refreshAll`), porque el QR depende del enlace.
 
 ### 5.5 Otros detalles de UI
 
@@ -251,6 +267,7 @@ En `/finalizado/[id]` y `/diseños/[id]`, si la API responde `403` el `load` dev
 | `/finalizado/[id]`        | [routes/finalizado/[id]/+page.svelte](src/routes/finalizado/[id]/+page.svelte)               | SSR → `GET /api/frames/finalized/:id` + QR + Spotify                             | Solo si es privada |
 | `/cartas-nuevas`          | [routes/cartas-nuevas/+page.svelte](src/routes/cartas-nuevas/+page.svelte)                   | Cliente → `GET /api/frames/created-for/:userId`, filtrado a < 24 h               | Sí                 |
 | `/cartas-para-mi`         | [routes/cartas-para-mi/+page.svelte](src/routes/cartas-para-mi/+page.svelte)                 | Cliente → `GET /api/frames/created-for/:userId`                                  | Sí                 |
+| `/compartidas-conmigo`    | [routes/compartidas-conmigo/+page.svelte](src/routes/compartidas-conmigo/+page.svelte)       | Cliente → `GET /api/frames/shared-with/:userId`                                  | Sí                 |
 | `/mis-cartas`             | [routes/mis-cartas/+page.svelte](src/routes/mis-cartas/+page.svelte)                         | Cliente → `GET /api/users/frames/:userId`                                        | Sí                 |
 | `/mis-diseños`            | [routes/mis-diseños/+page.svelte](src/routes/mis-diseños/+page.svelte)                       | Cliente → `GET /api/users/designs/:userId`                                       | Sí                 |
 | `/mis-diseños/nuevo`      | [routes/mis-diseños/nuevo/+page.svelte](src/routes/mis-diseños/nuevo/+page.svelte)           | Formulario → `POST /api/frames/designs`                                          | Sí                 |
@@ -292,33 +309,38 @@ Convenciones de todos los endpoints (`src/routes/api/**/+server.ts`):
 
 Leyenda de acceso: 🌐 público · 👤 con sesión · 🔒 dueño (autor o el propio usuario) o admin · 🛡️ solo admin.
 
-| Método             | Ruta                                     | Acceso                | Descripción                                                                                                                                 | Clave de respuesta          |
-| ------------------ | ---------------------------------------- | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------- |
-| GET                | `/api/frames/types`                      | 🌐                    | Tipos con sus diseños públicos                                                                                                              | `frameData`                 |
-| POST               | `/api/frames/types`                      | 🛡️                    | Crea un tipo. Campos: `type`*                                                                                                               | `id`, `frameType`           |
-| GET                | `/api/frames/types/:id`                  | 🌐                    | Un tipo                                                                                                                                     | `frameType`                 |
-| PUT / DELETE       | `/api/frames/types/:id`                  | 🛡️                    | Edita o borra un tipo (borra sus diseños en cascada)                                                                                        | `frameType`                 |
-| GET                | `/api/frames/designs`                    | 🌐                    | Diseños visibles para quien pregunta (públicos + propios)                                                                                   | `frameDesigns`              |
-| POST               | `/api/frames/designs`                    | 👤                    | Crea un diseño. Campos: `file`_ o `url`_, `typeId`_, `isPublic`*, `name`, `createdAt`, `userId` (solo admin)                                | `frameDesign`, `url`        |
-| GET                | `/api/frames/designs/public`             | 🌐                    | Diseños públicos                                                                                                                            | `frameDesigns`              |
-| GET                | `/api/frames/designs/:id`                | 🌐 / 🔒 si es privado | Un diseño (`403` si es privado y no es tuyo)                                                                                                | `frameDesign`               |
-| GET                | `/api/frames/designs/:id/image`          | 🌐 / 🔒 si es privado | Descarga la imagen: `302` a una URL firmada de 5 minutos (`Content-Disposition: attachment`)                                                | redirección                 |
-| PUT / DELETE       | `/api/frames/designs/:id`                | 🔒                    | Edita o borra (`409` si tiene cartas). La imagen se cambia con `file` **o** con `url` (https)                                               | `frameDesign`               |
-| GET                | `/api/frames/finalized`                  | 🌐                    | Cartas visibles para quien pregunta (públicas + creadas o recibidas)                                                                        | `framesFinalized`           |
-| POST               | `/api/frames/finalized`                  | 👤                    | Crea una carta. Campos: `file`_ o `url`_, `name`_, `designId`_, `createdForId`_, `isPublic`*, `trackId`, `createdAt`, `userId` (solo admin) | `frameFinalized`, `url`     |
-| GET                | `/api/frames/finalized/public`           | 🌐                    | Cartas públicas                                                                                                                             | `framesFinalized`           |
-| GET                | `/api/frames/finalized/:id`              | 🌐 / 🔒 si es privada | Una carta (`403` si es privada y no eres autor ni destinatario)                                                                             | `frameFinalized`            |
-| GET                | `/api/frames/finalized/:id/image`        | 🌐 / 🔒 si es privada | Descarga la imagen: `302` a una URL firmada de 5 minutos (`Content-Disposition: attachment`)                                                | redirección                 |
-| PUT / DELETE       | `/api/frames/finalized/:id`              | 🔒 (autor)            | Edita o borra una carta. La imagen se cambia con `file` **o** con `url` (https)                                                             | `frameFinalized`            |
-| GET                | `/api/frames/finalized/design/:designId` | 🌐                    | Cartas visibles que usan un diseño                                                                                                          | `framesFinalized`           |
-| DELETE             | `/api/frames/finalized/design/:designId` | 🛡️                    | Borra todas las cartas de un diseño                                                                                                         | `count`                     |
-| GET / DELETE       | `/api/frames/created-for/:userId`        | 🔒                    | Cartas recibidas por el usuario                                                                                                             | `framesFinalized` / `count` |
-| GET                | `/api/users`                             | 👤                    | Directorio `{ id, userName, name }` para encontrar destinatarios (admin: perfiles completos)                                                | `users`                     |
-| POST               | `/api/users`                             | Token de Firebase     | Alta del perfil propio. `firebaseUid` y `email` salen del token. Campos: `userName`, `name`, `phoneNumber`, `gender` (M/F/O), `age` (0–120) | `user`                      |
-| GET / PUT / DELETE | `/api/users/:id`                         | 🔒                    | Perfil propio. En PUT no se puede cambiar `firebaseUid` ni `email`                                                                          | `user`                      |
-| GET                | `/api/users/firebase/:uid`               | 🔒                    | Perfil por uid de Firebase (`404` si aún no está registrado)                                                                                | `user`                      |
-| GET / DELETE       | `/api/users/frames/:userId`              | 🔒                    | Cartas creadas por el usuario                                                                                                               | `framesFinalized` / `count` |
-| GET / DELETE       | `/api/users/designs/:userId`             | 🔒                    | Diseños del usuario (DELETE → `409` si alguno tiene cartas)                                                                                 | `frameDesigns` / `count`    |
+| Método             | Ruta                                       | Acceso                 | Descripción                                                                                                                                                            | Clave de respuesta          |
+| ------------------ | ------------------------------------------ | ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------- |
+| GET                | `/api/frames/types`                        | 🌐                     | Tipos con sus diseños públicos                                                                                                                                         | `frameData`                 |
+| POST               | `/api/frames/types`                        | 🛡️                     | Crea un tipo. Campos: `type`*                                                                                                                                          | `id`, `frameType`           |
+| GET                | `/api/frames/types/:id`                    | 🌐                     | Un tipo                                                                                                                                                                | `frameType`                 |
+| PUT / DELETE       | `/api/frames/types/:id`                    | 🛡️                     | Edita o borra un tipo (borra sus diseños en cascada)                                                                                                                   | `frameType`                 |
+| GET                | `/api/frames/designs`                      | 🌐                     | Diseños visibles para quien pregunta (públicos + propios)                                                                                                              | `frameDesigns`              |
+| POST               | `/api/frames/designs`                      | 👤                     | Crea un diseño. Campos: `file`_ o `url`_, `typeId`_, `isPublic`*, `name`, `createdAt`, `userId` (solo admin)                                                           | `frameDesign`, `url`        |
+| GET                | `/api/frames/designs/public`               | 🌐                     | Diseños públicos                                                                                                                                                       | `frameDesigns`              |
+| GET                | `/api/frames/designs/:id`                  | 🌐 / 🔒 si es privado  | Un diseño (`403` si es privado y no es tuyo). Acepta `?k=` (enlace secreto); `shareToken` solo se devuelve al autor                                                    | `frameDesign`               |
+| GET                | `/api/frames/designs/:id/image`            | 🌐 / 🔒 si es privado  | Descarga la imagen: `302` a una URL firmada de 5 minutos (`Content-Disposition: attachment`)                                                                           | redirección                 |
+| POST / DELETE      | `/api/frames/designs/:id/share-link`       | 🔒                     | Crea (o cambia por uno nuevo) / desactiva el enlace secreto                                                                                                            | `shareToken`                |
+| PUT / DELETE       | `/api/frames/designs/:id`                  | 🔒                     | Edita o borra (`409` si tiene cartas). La imagen se cambia con `file` **o** con `url` (https)                                                                          | `frameDesign`               |
+| GET                | `/api/frames/finalized`                    | 🌐                     | Cartas visibles para quien pregunta (públicas + creadas o recibidas)                                                                                                   | `framesFinalized`           |
+| POST               | `/api/frames/finalized`                    | 👤                     | Crea una carta. Campos: `file`_ o `url`_, `name`_, `designId`_, `createdForId`_, `isPublic`*, `trackId`, `createdAt`, `userId` (solo admin)                            | `frameFinalized`, `url`     |
+| GET                | `/api/frames/finalized/public`             | 🌐                     | Cartas públicas                                                                                                                                                        | `framesFinalized`           |
+| GET                | `/api/frames/finalized/:id`                | 🌐 / 🔒 si es privada  | Una carta (`403` si es privada y no eres autor, destinatario ni alguien con quien se compartió). Acepta `?k=` (enlace secreto); `shareToken` solo se devuelve al autor | `frameFinalized`            |
+| GET                | `/api/frames/finalized/:id/image`          | 🌐 / 🔒 si es privada  | Descarga la imagen: `302` a una URL firmada de 5 minutos (`Content-Disposition: attachment`)                                                                           | redirección                 |
+| POST / DELETE      | `/api/frames/finalized/:id/share-link`     | 🔒                     | Crea (o cambia por uno nuevo) / desactiva el enlace secreto                                                                                                            | `shareToken`                |
+| GET / POST         | `/api/frames/finalized/:id/shares`         | 🔒                     | Usuarios con los que está compartida / compartir con `userId`*. `400` si es el autor o el destinatario                                                                 | `shares` / `share`          |
+| DELETE             | `/api/frames/finalized/:id/shares/:userId` | 🔒 o el propio usuario | Deja de compartirla con ese usuario (`404` si no lo estaba)                                                                                                            | `message`                   |
+| PUT / DELETE       | `/api/frames/finalized/:id`                | 🔒 (autor)             | Edita o borra una carta. La imagen se cambia con `file` **o** con `url` (https)                                                                                        | `frameFinalized`            |
+| GET                | `/api/frames/finalized/design/:designId`   | 🌐                     | Cartas visibles que usan un diseño                                                                                                                                     | `framesFinalized`           |
+| DELETE             | `/api/frames/finalized/design/:designId`   | 🛡️                     | Borra todas las cartas de un diseño                                                                                                                                    | `count`                     |
+| GET / DELETE       | `/api/frames/created-for/:userId`          | 🔒                     | Cartas recibidas por el usuario                                                                                                                                        | `framesFinalized` / `count` |
+| GET                | `/api/frames/shared-with/:userId`          | 🔒                     | Cartas compartidas con el usuario (_Compartidas conmigo_)                                                                                                              | `framesFinalized`           |
+| GET                | `/api/users`                               | 👤                     | Directorio `{ id, userName, name }` para encontrar destinatarios (admin: perfiles completos)                                                                           | `users`                     |
+| POST               | `/api/users`                               | Token de Firebase      | Alta del perfil propio. `firebaseUid` y `email` salen del token. Campos: `userName`, `name`, `phoneNumber`, `gender` (M/F/O), `age` (0–120)                            | `user`                      |
+| GET / PUT / DELETE | `/api/users/:id`                           | 🔒                     | Perfil propio. En PUT no se puede cambiar `firebaseUid` ni `email`                                                                                                     | `user`                      |
+| GET                | `/api/users/firebase/:uid`                 | 🔒                     | Perfil por uid de Firebase (`404` si aún no está registrado)                                                                                                           | `user`                      |
+| GET / DELETE       | `/api/users/frames/:userId`                | 🔒                     | Cartas creadas por el usuario                                                                                                                                          | `framesFinalized` / `count` |
+| GET / DELETE       | `/api/users/designs/:userId`               | 🔒                     | Diseños del usuario (DELETE → `409` si alguno tiene cartas)                                                                                                            | `frameDesigns` / `count`    |
 
 `*` = obligatorio.
 
@@ -426,7 +448,8 @@ Prisma (cada script elige el `.env` con `dotenv-cli`):
 
 | Script                          | Entorno | Qué hace                                                                                                        |
 | ------------------------------- | ------- | --------------------------------------------------------------------------------------------------------------- |
-| `prisma:migrate:dev`            | dev     | Crea una migración nueva a partir de `schema.prisma` y la aplica                                                |
+| `prisma:migrate:dev`            | dev     | Crea una migración nueva a partir de `schema.prisma` y la aplica. ⚠️ Hoy falla con CockroachDB 26 (ver abajo)   |
+| `prisma:diff:dev`               | dev     | Imprime el SQL que falta para que la BD de dev coincida con `schema.prisma` (no cambia nada)                    |
 | `prisma:migrate:deploy`         | **dev** | Aplica las migraciones pendientes (sin crear nuevas). Ojo: el nombre no dice "dev", pero usa `.env.development` |
 | `prisma:migrate:prod`           | prod    | Aplica las migraciones pendientes en producción                                                                 |
 | `prisma:generate:dev` / `:prod` | —       | Regenera el cliente de Prisma                                                                                   |
@@ -436,12 +459,15 @@ Prisma (cada script elige el `.env` con `dotenv-cli`):
 
 La URL de la BD que usa el CLI está en [prisma.config.ts](prisma.config.ts) (la toma de `DATABASE_URL`). Desde Prisma 7, `migrate dev` ya no ejecuta el seed ni `prisma generate` por su cuenta.
 
-Flujo típico para cambiar el esquema:
+Flujo para cambiar el esquema:
 
 1. Editar `prisma/schema.prisma`.
-2. `npm run prisma:migrate:dev -- --name descripcion_del_cambio`
-3. Commit de la carpeta `prisma/migrations/<fecha>_<nombre>`.
-4. Al desplegar: `npm run prisma:migrate:prod`.
+2. Crear la carpeta `prisma/migrations/<AAAAMMDDhhmmss>_<nombre>/` y guardar en ella el SQL de `npm run -s prisma:diff:dev > …/migration.sql`. Revisarlo (ver la nota de abajo).
+3. `npm run prisma:migrate:deploy` (aplica en dev) y comprobar con `npm run prisma:diff:dev` que ya no falta nada (`-- This is an empty migration.`).
+4. Commit de la carpeta de la migración.
+5. **Antes de integrar en `main`**: `npm run prisma:migrate:prod`. Si se despliega el código antes que la migración, las consultas fallan por columnas que no existen.
+
+**Por qué no `migrate dev`.** `prisma migrate dev` reaplica todas las migraciones en una BD temporal (shadow database). CockroachDB 26 crea las tablas nuevas con `schema_locked = true`, y una migración antigua que hace `ALTER TABLE` sobre una tabla recién creada falla con _"this schema change is disallowed because table … is locked"_. Las tablas reales de dev y prod son antiguas y no están bloqueadas, así que `migrate deploy` funciona. Por la misma razón, en una migración **los índices y las claves foráneas de una tabla nueva van dentro del `CREATE TABLE`** (ver `20261204170000_sharing_and_image_source`).
 
 ---
 
@@ -451,7 +477,7 @@ Flujo típico para cambiar el esquema:
   - Antes se usaba `adapter-auto`, que instala `adapter-vercel@4` en cada build. Esa versión solo admite Node 18 y 20, por eso el build fallaba con Node 22 (`Unsupported Node.js version`).
 - Cada push a `main` despliega producción. El build ejecuta `npm run build` (`prisma generate` + `vite build`).
 - Prisma 7 genera el cliente como TypeScript en `src/lib/server/generated/prisma` (no está en git: lo crean `postinstall` y el build). No usa binarios por plataforma, así que funciona igual en local y en Vercel.
-- **Variables de entorno** en Vercel (_Settings → Environment Variables_): las de la [sección 8](#8-entornos-y-variables). Las `VITE_FIREBASE_*` hacen falta durante el build. `FIREBASE_ADMIN_CLIENT_EMAIL` y `FIREBASE_ADMIN_PRIVATE_KEY` son obligatorias para subir imágenes: Vercel no tiene credenciales de Google.
+- **Variables de entorno** en Vercel (_Settings → Environment Variables_): las de la [sección 8](#8-entornos-y-variables). Las `VITE_FIREBASE_*` hacen falta durante el build. `FIREBASE_ADMIN_CLIENT_EMAIL` y `FIREBASE_ADMIN_PRIVATE_KEY` son obligatorias para subir imágenes y para firmar los enlaces de descarga: Vercel no tiene credenciales de Google.
 - [firebase.json](firebase.json) y [.firebaserc](.firebaserc) se siguen usando para Storage: `firebase deploy --only storage` publica [storage.rules](storage.rules), que bloquean todo acceso directo. Es lo esperado: las subidas las hace el servidor.
 - Convención de versiones: commits "Build X.Y.Z+N" que actualizan `version` en `package.json`.
 - Ramas: se trabaja en `dev` y se integra en `main`.

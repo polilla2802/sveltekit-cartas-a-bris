@@ -2,14 +2,15 @@ import { error } from "@sveltejs/kit";
 import type { RequestHandler } from "./$types";
 import prisma from "#lib/prisma.ts";
 import { parseId, rethrow } from "#lib/server/http.ts";
-import { canSeeFinalized } from "#lib/server/permissions.ts";
+import { canSeeFinalized, sharedWithInclude } from "#lib/server/permissions.ts";
+import { readShareToken } from "#lib/server/sharing.ts";
 import { imageDownloadUrl } from "#lib/server/storage.ts";
 
 /**
  * Descarga la imagen de una carta (302 a un enlace firmado de 5 minutos).
- * Mismos permisos que ver la carta: 403 si es privada y no eres autor ni destinatario.
+ * Mismos permisos que ver la carta (incluido el enlace secreto `?k=`); 403 si no.
  */
-export const GET: RequestHandler = async ({ params, locals }) => {
+export const GET: RequestHandler = async ({ params, locals, url }) => {
   const id = parseId(params.id, "Frame Finalized ID");
 
   let target: string;
@@ -22,10 +23,12 @@ export const GET: RequestHandler = async ({ params, locals }) => {
         isPublic: true,
         createdBy: true,
         createdFor: true,
+        shareToken: true,
+        shares: sharedWithInclude(locals.user),
       },
     });
     if (!frame) throw error(404, "Carta no encontrada");
-    if (!canSeeFinalized(locals.user, frame)) {
+    if (!canSeeFinalized(locals.user, frame, readShareToken(url))) {
       throw error(403, "No tienes permiso para ver esta carta");
     }
     target = await imageDownloadUrl(frame.url, frame.name);

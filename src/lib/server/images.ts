@@ -84,7 +84,9 @@ export function isBlockedAddress(address: string): boolean {
 
   const lower = address.toLowerCase();
   // IPv4 mapeada (::ffff:1.2.3.4) o NAT64 (64:ff9b::1.2.3.4): se comprueba la IPv4 de dentro.
-  const embedded = lower.match(/^(?:::ffff:|64:ff9b::)(\d+\.\d+\.\d+\.\d+)$/)?.[1];
+  const embedded = lower.match(
+    /^(?:::ffff:|64:ff9b::)(\d+\.\d+\.\d+\.\d+)$/,
+  )?.[1];
   if (embedded) return isBlockedAddress(embedded);
   // Las mismas en forma hexadecimal (::ffff:7f00:1): no se arriesga.
   if (lower.startsWith("::ffff:") || lower.startsWith("64:ff9b:")) return true;

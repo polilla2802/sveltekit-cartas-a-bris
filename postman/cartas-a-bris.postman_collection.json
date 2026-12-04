@@ -315,9 +315,17 @@
             "url": {
               "raw": "{{baseUrl}}/api/frames/designs/{{designId}}",
               "host": ["{{baseUrl}}"],
-              "path": ["api", "frames", "designs", "{{designId}}"]
+              "path": ["api", "frames", "designs", "{{designId}}"],
+              "query": [
+                {
+                  "key": "k",
+                  "value": "{{shareToken}}",
+                  "description": "Token del enlace secreto (opcional): permite ver una privada sin sesión",
+                  "disabled": true
+                }
+              ]
             },
-            "description": "🌐 Si es público. Si es privado y no es tuyo → 403. Respuesta: `{ frameDesign }`."
+            "description": "🌐 Si es público. Si es privado y no es tuyo → 403. Respuesta: `{ frameDesign }`.\n\nActiva `k` para probar el enlace secreto (sin token de sesión: pon *No Auth* en la pestaña Authorization)."
           }
         },
         {
@@ -494,6 +502,49 @@
             },
             "description": "🔒 Solo el autor o un admin. 409 si alguna carta usa este diseño."
           }
+        },
+        {
+          "name": "Crear o cambiar enlace secreto del diseño",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/frames/designs/{{designId}}/share-link",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "frames", "designs", "{{designId}}", "share-link"]
+            },
+            "description": "🔒 Solo el autor o un admin. Crea el enlace secreto, o lo cambia por uno nuevo si ya existía (el anterior deja de funcionar). Guarda el token en `shareToken`."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const scope = pm.environment.name ? pm.environment : pm.collectionVariables;",
+                  "if (pm.response.code === 200) {",
+                  "  const value = pm.response.json().shareToken;",
+                  "  scope.set(\"shareToken\", value ?? \"\"); console.log(\"shareToken =\", value);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Desactivar enlace secreto del diseño",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/frames/designs/{{designId}}/share-link",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "frames", "designs", "{{designId}}", "share-link"]
+            },
+            "description": "🔒 Solo el autor o un admin."
+          },
+          "response": []
         }
       ]
     },
@@ -535,9 +586,17 @@
             "url": {
               "raw": "{{baseUrl}}/api/frames/finalized/{{frameId}}",
               "host": ["{{baseUrl}}"],
-              "path": ["api", "frames", "finalized", "{{frameId}}"]
+              "path": ["api", "frames", "finalized", "{{frameId}}"],
+              "query": [
+                {
+                  "key": "k",
+                  "value": "{{shareToken}}",
+                  "description": "Token del enlace secreto (opcional): permite ver una privada sin sesión",
+                  "disabled": true
+                }
+              ]
             },
-            "description": "🌐 Si es pública. Si es privada y no eres autor ni destinatario → 403. Respuesta: `{ frameFinalized }`."
+            "description": "🌐 Si es pública. Si es privada y no eres autor ni destinatario → 403. Respuesta: `{ frameFinalized }`.\n\nActiva `k` para probar el enlace secreto (sin token de sesión: pon *No Auth* en la pestaña Authorization)."
           }
         },
         {
@@ -794,6 +853,135 @@
             },
             "description": "🔒 Solo el propio usuario o un admin. ⚠️ Borra todas las cartas que recibió."
           }
+        },
+        {
+          "name": "Crear o cambiar enlace secreto de la carta",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/frames/finalized/{{frameId}}/share-link",
+              "host": ["{{baseUrl}}"],
+              "path": [
+                "api",
+                "frames",
+                "finalized",
+                "{{frameId}}",
+                "share-link"
+              ]
+            },
+            "description": "🔒 Solo el autor o un admin. Crea el enlace secreto, o lo cambia por uno nuevo si ya existía (el anterior deja de funcionar). Guarda el token en `shareToken`."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const scope = pm.environment.name ? pm.environment : pm.collectionVariables;",
+                  "if (pm.response.code === 200) {",
+                  "  const value = pm.response.json().shareToken;",
+                  "  scope.set(\"shareToken\", value ?? \"\"); console.log(\"shareToken =\", value);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Desactivar enlace secreto de la carta",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/frames/finalized/{{frameId}}/share-link",
+              "host": ["{{baseUrl}}"],
+              "path": [
+                "api",
+                "frames",
+                "finalized",
+                "{{frameId}}",
+                "share-link"
+              ]
+            },
+            "description": "🔒 Solo el autor o un admin."
+          },
+          "response": []
+        },
+        {
+          "name": "Con quién está compartida",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/frames/finalized/{{frameId}}/shares",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "frames", "finalized", "{{frameId}}", "shares"]
+            },
+            "description": "🔒 Solo el autor o un admin. Usuarios (además del destinatario) que ven la carta en *Compartidas conmigo*."
+          },
+          "response": []
+        },
+        {
+          "name": "Compartir con un usuario",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/frames/finalized/{{frameId}}/shares",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "frames", "finalized", "{{frameId}}", "shares"]
+            },
+            "description": "🔒 Solo el autor o un admin. Si ya estaba compartida con ese usuario no cambia nada. `400` si es el autor o el destinatario.",
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "userId",
+                  "value": "{{recipientId}}",
+                  "type": "text",
+                  "description": "Id del usuario (obligatorio). Búscalo en *Usuarios → Directorio*"
+                }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Dejar de compartir con un usuario",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/frames/finalized/{{frameId}}/shares/{{recipientId}}",
+              "host": ["{{baseUrl}}"],
+              "path": [
+                "api",
+                "frames",
+                "finalized",
+                "{{frameId}}",
+                "shares",
+                "{{recipientId}}"
+              ]
+            },
+            "description": "🔒 El autor, un admin o el propio usuario (para quitarla de sus compartidas). `404` si no estaba compartida."
+          },
+          "response": []
+        },
+        {
+          "name": "Cartas compartidas con un usuario",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/frames/shared-with/{{userId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "frames", "shared-with", "{{userId}}"]
+            },
+            "description": "🔒 El propio usuario o un admin. Lo que se ve en *Compartidas conmigo*."
+          },
+          "response": []
         }
       ]
     },

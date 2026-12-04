@@ -1,5 +1,6 @@
 import { error } from "@sveltejs/kit";
 import type { Prisma } from "#lib/server/generated/prisma/client.ts";
+import { tokensMatch } from "./sharing.ts";
 
 type SessionUser = App.SessionUser;
 export type RegisteredUser = SessionUser & { id: bigint };
@@ -49,14 +50,29 @@ export const designInclude = {
   user: { select: publicUserSelect },
 } satisfies Prisma.frame_designsInclude;
 
-/** Cartas que puede ver `user`: públicas, las suyas (creadas o recibidas) o todas si es admin. */
+/**
+ * Fila de `frame_shares` del usuario con sesión, para saber si le han compartido la carta.
+ * Se añade al `include` de una carta concreta (no hace falta en los listados: ahí filtra el `where`).
+ */
+export function sharedWithInclude(user: SessionUser | null) {
+  return user?.id
+    ? { where: { userId: user.id }, select: { userId: true } }
+    : (false as const);
+}
+
+/** Cartas que puede ver `user`: públicas, las suyas (creadas, recibidas o compartidas con él) o todas si es admin. */
 export function visibleFinalizedWhere(
   user: SessionUser | null,
 ): Prisma.frames_finalizedWhereInput {
   if (user?.isAdmin) return {};
   if (!user?.id) return { isPublic: true };
   return {
-    OR: [{ isPublic: true }, { createdBy: user.id }, { createdFor: user.id }],
+    OR: [
+      { isPublic: true },
+      { createdBy: user.id },
+      { createdFor: user.id },
+      { shares: { some: { userId: user.id } } },
+    ],
   };
 }
 
@@ -69,31 +85,59 @@ export function visibleDesignWhere(
   return { OR: [{ isPublic: true }, { createdBy: user.id }] };
 }
 
+/**
+ * Puede ver la carta si es pública, si trae el token del enlace secreto, o si es su autor,
+ * su destinatario, alguien con quien se compartió (`shares`, ver sharedWithInclude) o un admin.
+ */
 export function canSeeFinalized(
   user: SessionUser | null,
   frame: {
     isPublic: boolean | null;
     createdBy: bigint | null;
     createdFor: bigint | null;
+    shareToken?: string | null;
+    shares?: { userId: bigint }[];
   },
+  token: string | null = null,
 ): boolean {
   if (frame.isPublic) return true;
+  if (tokensMatch(token, frame.shareToken)) return true;
   if (!user) return false;
   if (user.isAdmin) return true;
+  const id = user.id;
+  if (id === null) return false;
   return (
-    user.id !== null &&
-    (frame.createdBy === user.id || frame.createdFor === user.id)
+    frame.createdBy === id ||
+    frame.createdFor === id ||
+    (frame.shares?.some((share) => share.userId === id) ?? false)
   );
 }
 
+/** Puede ver el diseño si es público, si trae el token del enlace secreto, o si es su autor o un admin. */
 export function canSeeDesign(
   user: SessionUser | null,
-  design: { isPublic: boolean | null; createdBy: bigint | null },
+  design: {
+    isPublic: boolean | null;
+    createdBy: bigint | null;
+    shareToken?: string | null;
+  },
+  token: string | null = null,
 ): boolean {
   if (design.isPublic) return true;
+  if (tokensMatch(token, design.shareToken)) return true;
   if (!user) return false;
   if (user.isAdmin) return true;
   return user.id !== null && design.createdBy === user.id;
+}
+
+/** Autor o admin: los que pueden ver y gestionar el enlace secreto. */
+export function isOwnerOrAdmin(
+  user: SessionUser | null,
+  createdBy: bigint | null,
+): boolean {
+  return (
+    !!user && (user.isAdmin || (user.id !== null && user.id === createdBy))
+  );
 }
 
 /** Solo el autor (o un admin) puede editar o borrar. */

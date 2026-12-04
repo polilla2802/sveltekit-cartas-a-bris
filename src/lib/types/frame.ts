@@ -12,6 +12,8 @@ export interface FrameFinalized {
   createdBy: string | null;
   createdFor: string | null;
   isPublic: boolean | null;
+  /** Token del enlace secreto. Solo llega al autor (o a un admin) en GET /api/frames/finalized/:id. */
+  shareToken?: string | null;
   userCreator: PublicUser | null;
   userFor: PublicUser | null;
   frame_designs: Pick<FrameDesign, "id" | "name" | "url" | "isPublic"> | null;
@@ -25,6 +27,11 @@ export interface FrameDesign {
   createdAt: string;
   createdBy: string | null;
   isPublic: boolean | null;
+  /** Token del enlace secreto. Solo llega al autor (o a un admin) en GET /api/frames/designs/:id. */
+  shareToken?: string | null;
+  /** Página de origen de la imagen (p. ej. Pixabay) y su autor, para la atribución. */
+  sourceUrl?: string | null;
+  sourceCredit?: string | null;
   user: PublicUser | null;
   frame_types: FrameType | null;
 }

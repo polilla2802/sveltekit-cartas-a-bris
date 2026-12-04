@@ -108,6 +108,12 @@
               onclick={toggleMenu}>Cartas para mi</a
             >
             <a
+              class:active={page.url.pathname === "/compartidas-conmigo"}
+              class="smooth-underline"
+              href="/compartidas-conmigo"
+              onclick={toggleMenu}>Compartidas conmigo</a
+            >
+            <a
               class:active={page.url.pathname === "/mis-cartas"}
               class="smooth-underline"
               href="/mis-cartas"

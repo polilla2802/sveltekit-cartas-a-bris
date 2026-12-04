@@ -7,6 +7,7 @@
   import { authState } from "#lib/firebase/session.ts";
   import { getAppUser } from "#lib/firebase/appUser.ts";
   import ShareBar from "#lib/components/share/ShareBar.svelte";
+  import AccessPanel from "#lib/components/share/AccessPanel.svelte";
   import type { PageData } from "./$types";
 
   interface Props {
@@ -52,6 +53,24 @@
         .catch(() => {});
     }
   });
+
+  // Enlace que se comparte: en una privado, el secreto (el del autor o el ?k= con el que se entró).
+  let pageLink = $derived(
+    data.frameDesign ? `${baseUrl}/diseños/${data.frameDesign.id}` : baseUrl,
+  );
+  let shareKey = $derived(
+    data.frameDesign && !data.frameDesign.isPublic
+      ? (data.frameDesign.shareToken ?? page.url.searchParams.get("k"))
+      : null,
+  );
+  let keyQuery = $derived(shareKey ? `?k=${encodeURIComponent(shareKey)}` : "");
+  let shareNote = $derived(
+    !data.frameDesign || data.frameDesign.isPublic
+      ? null
+      : shareKey
+        ? "Es un enlace secreto: cualquiera que lo tenga puede verlo."
+        : "Es privado: el enlace solo funciona para quien ya puede verlo, con la sesión iniciada.",
+  );
 </script>
 
 <svelte:head>
@@ -123,14 +142,23 @@
       />
     </div>
     <ShareBar
-      url={`${baseUrl}/diseños/${data.frameDesign.id}`}
+      url={`${pageLink}${keyQuery}`}
       title={data.frameDesign.name ?? "Diseño"}
       text={`Mira este diseño en Cartas a Bris: ${data.frameDesign.name ?? ""}`}
-      downloadHref={`/api/frames/designs/${data.frameDesign.id}/image`}
+      downloadHref={`/api/frames/designs/${data.frameDesign.id}/image${keyQuery}`}
       qrCode={data.qrCode}
       fileName={`diseno-${data.frameDesign.id}`}
-      isPrivate={!data.frameDesign.isPublic}
+      note={shareNote}
     />
+    {#if isOwner}
+      <AccessPanel
+        kind="designs"
+        id={data.frameDesign.id}
+        link={pageLink}
+        shareToken={data.frameDesign.shareToken}
+        isPublic={!!data.frameDesign.isPublic}
+      />
+    {/if}
   {:else if data.error}
     <p class="mt-4 text-center text-red-500">{data.error}</p>
     <!-- This block should rarely be reached if we handle errors properly in load -->

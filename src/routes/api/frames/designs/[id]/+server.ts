@@ -14,24 +14,35 @@ import {
 import {
   canSeeDesign,
   designInclude,
+  isOwnerOrAdmin,
   requireOwner,
 } from "#lib/server/permissions.ts";
+import { readShareToken } from "#lib/server/sharing.ts";
 import { assertUserExists, resolveImage } from "#lib/server/frames.ts";
 import { deleteUnusedImages, saveWithImage } from "#lib/server/storage.ts";
 
-/** 200 si es público o del usuario; 403 si es privado de otro; 404 si no existe. */
-export const GET: RequestHandler = async ({ params, locals }) => {
+/**
+ * 200 si es público, si trae el token del enlace secreto (`?k=`) o es del usuario; 403 si no;
+ * 404 si no existe. `shareToken` solo se devuelve al autor (o a un admin).
+ */
+export const GET: RequestHandler = async ({ params, locals, url }) => {
   const id = parseId(params.id, "Frame Design ID");
 
   try {
-    const frameDesign = await prisma.frame_designs.findUnique({
+    const design = await prisma.frame_designs.findUnique({
       where: { id },
       include: designInclude,
+      omit: { shareToken: false },
     });
-    if (!frameDesign) throw error(404, "Diseño no encontrado");
-    if (!canSeeDesign(locals.user, frameDesign))
+    if (!design) throw error(404, "Diseño no encontrado");
+    if (!canSeeDesign(locals.user, design, readShareToken(url)))
       throw error(403, "No tienes permiso para ver este diseño");
-    return ok({ frameDesign });
+    const { shareToken, ...frameDesign } = design;
+    return ok({
+      frameDesign: isOwnerOrAdmin(locals.user, design.createdBy)
+        ? { ...frameDesign, shareToken }
+        : frameDesign,
+    });
   } catch (err) {
     rethrow(err, "No se pudo obtener el diseño");
   }

@@ -53,6 +53,11 @@
               href="/cartas-para-mi">Cartas para mi</a
             >
             <a
+              class:active={page.url.pathname === "/compartidas-conmigo"}
+              class="smooth-underline"
+              href="/compartidas-conmigo">Compartidas</a
+            >
+            <a
               class:active={page.url.pathname === "/mis-cartas"}
               class="smooth-underline"
               href="/mis-cartas">Mis Cartas</a

@@ -13,8 +13,11 @@ import {
 import {
   canSeeFinalized,
   finalizedInclude,
+  isOwnerOrAdmin,
   requireOwner,
+  sharedWithInclude,
 } from "#lib/server/permissions.ts";
+import { readShareToken } from "#lib/server/sharing.ts";
 import {
   assertUsableDesign,
   assertUserExists,
@@ -23,20 +26,30 @@ import {
 } from "#lib/server/frames.ts";
 import { deleteUnusedImages, saveWithImage } from "#lib/server/storage.ts";
 
-/** 200 si es pública o el usuario es autor/destinatario; 403 si no; 404 si no existe. */
-export const GET: RequestHandler = async ({ params, locals }) => {
+/**
+ * 200 si es pública, si trae el token del enlace secreto (`?k=`) o si el usuario es autor, destinatario
+ * o alguien con quien se compartió; 403 si no; 404 si no existe.
+ * `shareToken` solo se devuelve al autor (o a un admin).
+ */
+export const GET: RequestHandler = async ({ params, locals, url }) => {
   const id = parseId(params.id, "Frame Finalized ID");
 
   try {
-    const frameFinalized = await prisma.frames_finalized.findUnique({
+    const frame = await prisma.frames_finalized.findUnique({
       where: { id },
-      include: finalizedInclude,
+      include: { ...finalizedInclude, shares: sharedWithInclude(locals.user) },
+      omit: { shareToken: false },
     });
-    if (!frameFinalized) throw error(404, "Carta no encontrada");
-    if (!canSeeFinalized(locals.user, frameFinalized)) {
+    if (!frame) throw error(404, "Carta no encontrada");
+    if (!canSeeFinalized(locals.user, frame, readShareToken(url))) {
       throw error(403, "No tienes permiso para ver esta carta");
     }
-    return ok({ frameFinalized });
+    const { shareToken, shares: _shares, ...frameFinalized } = frame;
+    return ok({
+      frameFinalized: isOwnerOrAdmin(locals.user, frame.createdBy)
+        ? { ...frameFinalized, shareToken }
+        : frameFinalized,
+    });
   } catch (err) {
     rethrow(err, "No se pudo obtener la carta");
   }

@@ -330,7 +330,7 @@
               "host": ["{{baseUrl}}"],
               "path": ["api", "frames", "designs"]
             },
-            "description": "👤 Requiere sesión. El autor eres tú. Guarda el id creado en `designId`.",
+            "description": "👤 Requiere sesión. El autor eres tú. Guarda el id creado en `designId`.\n\nLa imagen se envía con `file` (archivo) **o** con `url` (enlace https a una imagen de otra web, de la que el servidor guarda una copia), no con los dos.",
             "body": {
               "mode": "formdata",
               "formdata": [
@@ -338,7 +338,14 @@
                   "key": "file",
                   "type": "file",
                   "src": [],
-                  "description": "Imagen del diseño (obligatoria, image/*, máx. 10 MB). Selecciónala en Postman."
+                  "description": "Imagen del diseño (JPEG, PNG, GIF, WebP o AVIF, máx. 10 MB). Envía file **o** url. Selecciónala en Postman."
+                },
+                {
+                  "key": "url",
+                  "value": "https://",
+                  "type": "text",
+                  "description": "URL https de una imagen de otra web (máx. 2048 caracteres). El servidor descarga una copia en Storage (JPEG, PNG, GIF, WebP o AVIF, máx. 10 MB). Una URL de nuestro propio bucket se reutiliza sin copiar. No se puede enviar junto con file",
+                  "disabled": true
                 },
                 {
                   "key": "name",
@@ -404,7 +411,7 @@
               "host": ["{{baseUrl}}"],
               "path": ["api", "frames", "designs", "{{designId}}"]
             },
-            "description": "🔒 Solo el autor o un admin. Todos los campos son opcionales: activa los que quieras cambiar.\n\nPara cambiar la imagen: activa `file` (subir archivo) **o** `url` (enlace https a una imagen ya alojada), no los dos.",
+            "description": "🔒 Solo el autor o un admin. Todos los campos son opcionales: activa los que quieras cambiar.\n\nPara cambiar la imagen: activa `file` (subir archivo) **o** `url` (enlace https; el servidor guarda una copia), no los dos.",
             "body": {
               "mode": "formdata",
               "formdata": [
@@ -419,7 +426,7 @@
                   "key": "url",
                   "value": "https://",
                   "type": "text",
-                  "description": "Nueva URL de la imagen (https, máx. 255 caracteres), sin subir archivo. No se puede enviar junto con file",
+                  "description": "Nueva imagen por URL. URL https de una imagen de otra web (máx. 2048 caracteres). El servidor descarga una copia en Storage (JPEG, PNG, GIF, WebP o AVIF, máx. 10 MB). Una URL de nuestro propio bucket se reutiliza sin copiar. No se puede enviar junto con file",
                   "disabled": true
                 },
                 {
@@ -529,7 +536,7 @@
               "host": ["{{baseUrl}}"],
               "path": ["api", "frames", "finalized"]
             },
-            "description": "👤 Requiere sesión. El autor eres tú. Guarda el id creada en `frameId`.\n\nAntes: obtén el token, elige `designId` y pon el id del destinatario en `recipientId`.",
+            "description": "👤 Requiere sesión. El autor eres tú. Guarda el id creada en `frameId`.\n\nAntes: obtén el token, elige `designId` y pon el id del destinatario en `recipientId`.\n\nLa imagen se envía con `file` (archivo) **o** con `url` (enlace https a una imagen de otra web, de la que el servidor guarda una copia), no con los dos.",
             "body": {
               "mode": "formdata",
               "formdata": [
@@ -537,7 +544,14 @@
                   "key": "file",
                   "type": "file",
                   "src": [],
-                  "description": "Imagen de la carta (obligatoria, image/*, máx. 10 MB). Selecciónala en Postman."
+                  "description": "Imagen de la carta (JPEG, PNG, GIF, WebP o AVIF, máx. 10 MB). Envía file **o** url. Selecciónala en Postman."
+                },
+                {
+                  "key": "url",
+                  "value": "https://",
+                  "type": "text",
+                  "description": "URL https de una imagen de otra web (máx. 2048 caracteres). El servidor descarga una copia en Storage (JPEG, PNG, GIF, WebP o AVIF, máx. 10 MB). Una URL de nuestro propio bucket se reutiliza sin copiar. No se puede enviar junto con file",
+                  "disabled": true
                 },
                 {
                   "key": "name",
@@ -617,7 +631,7 @@
               "host": ["{{baseUrl}}"],
               "path": ["api", "frames", "finalized", "{{frameId}}"]
             },
-            "description": "🔒 Solo el autor o un admin. Todos los campos son opcionales: activa los que quieras cambiar.\n\nPara cambiar la imagen: activa `file` (subir archivo) **o** `url` (enlace https a una imagen ya alojada), no los dos.",
+            "description": "🔒 Solo el autor o un admin. Todos los campos son opcionales: activa los que quieras cambiar.\n\nPara cambiar la imagen: activa `file` (subir archivo) **o** `url` (enlace https; el servidor guarda una copia), no los dos.",
             "body": {
               "mode": "formdata",
               "formdata": [
@@ -632,7 +646,7 @@
                   "key": "url",
                   "value": "https://",
                   "type": "text",
-                  "description": "Nueva URL de la imagen (https, máx. 255 caracteres), sin subir archivo. No se puede enviar junto con file",
+                  "description": "Nueva imagen por URL. URL https de una imagen de otra web (máx. 2048 caracteres). El servidor descarga una copia en Storage (JPEG, PNG, GIF, WebP o AVIF, máx. 10 MB). Una URL de nuestro propio bucket se reutiliza sin copiar. No se puede enviar junto con file",
                   "disabled": true
                 },
                 {

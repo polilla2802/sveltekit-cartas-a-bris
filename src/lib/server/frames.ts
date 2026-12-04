@@ -2,7 +2,14 @@ import { error } from "@sveltejs/kit";
 import prisma from "#lib/prisma.ts";
 import { canSeeDesign, type RegisteredUser } from "./permissions";
 import { getFile } from "./http";
-import { uploadImage, type ImageFolder, type ResolvedImage } from "./storage";
+import {
+  assertStoredImage,
+  importImageFromUrl,
+  storagePathFromUrl,
+  uploadImage,
+  type ImageFolder,
+  type ResolvedImage,
+} from "./storage";
 
 /**
  * Autor de un registro nuevo: siempre el usuario de la sesión.
@@ -65,9 +72,8 @@ export function parseSpotifyTrackId(
 }
 
 /**
- * URL de imagen indicada a mano (sin subir archivo). Solo https: la URL acaba en el `src` de la imagen
- * y en el `href` del enlace, y un `javascript:` ejecutaría código al hacer clic.
- * Máximo 255 caracteres (tamaño de la columna `url`).
+ * URL de imagen enviada en el campo `url`. Solo https: una imagen de otra web se descarga
+ * (ver importImageFromUrl) y una de nuestro Storage se guarda tal cual.
  */
 export function parseImageUrl(
   value: FormDataEntryValue | null,
@@ -76,8 +82,8 @@ export function parseImageUrl(
   const text = value.toString().trim();
   if (text === "") return undefined;
 
-  if (text.length > 255)
-    throw error(400, "url no puede tener más de 255 caracteres");
+  if (text.length > 2048)
+    throw error(400, "url no puede tener más de 2048 caracteres");
 
   let parsed: URL;
   try {
@@ -91,8 +97,14 @@ export function parseImageUrl(
   return text;
 }
 
-/** Nueva imagen en un PUT: un archivo nuevo o una URL, nunca las dos cosas. undefined si no cambia. */
-export async function resolveImageUpdate(
+/**
+ * Imagen de un diseño o carta a partir del formulario: un archivo (`file`) o una URL (`url`),
+ * nunca las dos cosas. undefined si no se envía ninguna.
+ * - `file`: se sube a Storage.
+ * - `url` de nuestro Storage: se comprueba que existe y se guarda tal cual.
+ * - `url` de otra web (Pinterest, Pixabay…): se descarga y se guarda una copia en Storage.
+ */
+export async function resolveImage(
   data: FormData,
   folder: ImageFolder,
 ): Promise<ResolvedImage | undefined> {
@@ -101,6 +113,11 @@ export async function resolveImageUpdate(
 
   if (file && url) throw error(400, "Envía file o url, no los dos");
   if (file) return { url: await uploadImage(folder, file), uploaded: true };
-  if (url) return { url, uploaded: false };
-  return undefined;
+  if (!url) return undefined;
+
+  if (storagePathFromUrl(url)) {
+    await assertStoredImage(url);
+    return { url, uploaded: false };
+  }
+  return { url: await importImageFromUrl(folder, url), uploaded: true };
 }

@@ -2,7 +2,6 @@ import { error } from "@sveltejs/kit";
 import type { RequestHandler } from "./$types";
 import prisma from "#lib/prisma.ts";
 import {
-  getFile,
   ok,
   optionalString,
   parseBooleanField,
@@ -20,8 +19,9 @@ import {
   assertUserExists,
   parseSpotifyTrackId,
   resolveCreator,
+  resolveImage,
 } from "#lib/server/frames.ts";
-import { saveWithImage, uploadImage } from "#lib/server/storage.ts";
+import { saveWithImage } from "#lib/server/storage.ts";
 
 /** Cartas visibles para quien pregunta: públicas + creadas o recibidas por él (todas si es admin). */
 export const GET: RequestHandler = async ({ locals }) => {
@@ -39,14 +39,14 @@ export const GET: RequestHandler = async ({ locals }) => {
 
 /**
  * Crea una carta. Requiere sesión.
- * form-data: file*, name*, designId*, createdForId*, isPublic*, trackId (id o enlace de Spotify),
+ * form-data: file* o url*, (url: imagen de otra web, que se copia a Storage, o de nuestro Storage),
+ *            name*, designId*, createdForId*, isPublic*, trackId (id o enlace de Spotify),
  *            createdAt (ms), userId (solo admin, para crear a nombre de otro)
  */
 export const POST: RequestHandler = async ({ request, locals }) => {
   const user = requireUser(locals);
   const data = await request.formData();
 
-  const file = getFile(data.get("file"));
   const name = optionalString(data.get("name"));
   const designId = parseOptionalId(data.get("designId"), "designId");
   const createdFor = parseOptionalId(data.get("createdForId"), "createdForId");
@@ -57,7 +57,9 @@ export const POST: RequestHandler = async ({ request, locals }) => {
     parseOptionalId(data.get("userId"), "userId"),
   );
 
-  if (!file) throw error(400, "file es obligatorio");
+  if (!data.get("file") && !data.get("url")?.toString().trim()) {
+    throw error(400, "Envía la imagen: file (archivo) o url");
+  }
   if (!name) throw error(400, "name es obligatorio");
   if (designId === undefined) throw error(400, "designId es obligatorio");
   if (createdFor === undefined) throw error(400, "createdForId es obligatorio");
@@ -68,10 +70,12 @@ export const POST: RequestHandler = async ({ request, locals }) => {
     await assertUserExists(createdFor, "createdForId");
     if (createdBy !== user.id) await assertUserExists(createdBy, "userId");
 
-    const url = await uploadImage("frames_finalized", file);
+    const image = await resolveImage(data, "frames_finalized");
+    if (!image) throw error(400, "Envía la imagen: file (archivo) o url");
+    const { url } = image;
 
-    // Si falla el guardado, se borra la imagen recién subida.
-    const frameFinalized = await saveWithImage({ url, uploaded: true }, () =>
+    // Si falla el guardado, se borra la imagen recién subida (si se subió en esta petición).
+    const frameFinalized = await saveWithImage(image, () =>
       prisma.frames_finalized.create({
         data: {
           url,

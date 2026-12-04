@@ -2,7 +2,6 @@ import { error } from "@sveltejs/kit";
 import type { RequestHandler } from "./$types";
 import prisma from "#lib/prisma.ts";
 import {
-  getFile,
   ok,
   optionalString,
   parseBooleanField,
@@ -15,8 +14,8 @@ import {
   requireUser,
   visibleDesignWhere,
 } from "#lib/server/permissions.ts";
-import { resolveCreator } from "#lib/server/frames.ts";
-import { saveWithImage, uploadImage } from "#lib/server/storage.ts";
+import { resolveCreator, resolveImage } from "#lib/server/frames.ts";
+import { saveWithImage } from "#lib/server/storage.ts";
 
 /** Diseños visibles para quien pregunta: públicos + los suyos (todos si es admin). */
 export const GET: RequestHandler = async ({ locals }) => {
@@ -34,13 +33,13 @@ export const GET: RequestHandler = async ({ locals }) => {
 
 /**
  * Crea un diseño. Requiere sesión.
- * form-data: file*, typeId*, isPublic*, name, createdAt (ms), userId (solo admin, para crear a nombre de otro)
+ * form-data: file* o url*, (url: imagen de otra web, que se copia a Storage, o de nuestro Storage),
+ *            typeId*, isPublic*, name, createdAt (ms), userId (solo admin, para crear a nombre de otro)
  */
 export const POST: RequestHandler = async ({ request, locals }) => {
   const user = requireUser(locals);
   const data = await request.formData();
 
-  const file = getFile(data.get("file"));
   const typeId = parseOptionalId(data.get("typeId"), "typeId");
   const isPublic = parseBooleanField(data.get("isPublic"), "isPublic");
   const createdBy = resolveCreator(
@@ -48,7 +47,9 @@ export const POST: RequestHandler = async ({ request, locals }) => {
     parseOptionalId(data.get("userId"), "userId"),
   );
 
-  if (!file) throw error(400, "file es obligatorio");
+  if (!data.get("file") && !data.get("url")?.toString().trim()) {
+    throw error(400, "Envía la imagen: file (archivo) o url");
+  }
   if (typeId === undefined) throw error(400, "typeId es obligatorio");
   if (isPublic === undefined) throw error(400, "isPublic es obligatorio");
 
@@ -56,10 +57,12 @@ export const POST: RequestHandler = async ({ request, locals }) => {
     const type = await prisma.frame_types.findUnique({ where: { id: typeId } });
     if (!type) throw error(400, "typeId no existe");
 
-    const url = await uploadImage("frame_designs", file);
+    const image = await resolveImage(data, "frame_designs");
+    if (!image) throw error(400, "Envía la imagen: file (archivo) o url");
+    const { url } = image;
 
-    // Si falla el guardado, se borra la imagen recién subida.
-    const frameDesign = await saveWithImage({ url, uploaded: true }, () =>
+    // Si falla el guardado, se borra la imagen recién subida (si se subió en esta petición).
+    const frameDesign = await saveWithImage(image, () =>
       prisma.frame_designs.create({
         data: {
           url,

@@ -2,11 +2,18 @@ import { error } from "@sveltejs/kit";
 import { randomUUID } from "node:crypto";
 import prisma from "#lib/prisma.ts";
 import { adminStorage } from "./firebaseAdmin";
+import {
+  detectImageType,
+  downloadImage,
+  ImageImportError,
+  MAX_IMAGE_BYTES,
+  type ImageType,
+} from "./images.ts";
 
-const MAX_IMAGE_BYTES = 10 * 1024 * 1024; // 10 MB
 const DOWNLOAD_HOST = "firebasestorage.googleapis.com";
 
 export type ImageFolder = "frame_designs" | "frames_finalized";
+const APP_FOLDERS: ImageFolder[] = ["frame_designs", "frames_finalized"];
 
 /** Imagen nueva de un diseño o carta. `uploaded` indica si el archivo se ha subido en esta misma petición. */
 export interface ResolvedImage {
@@ -15,36 +22,98 @@ export interface ResolvedImage {
 }
 
 /**
- * Sube una imagen a Firebase Storage con el Admin SDK y devuelve su URL pública de descarga.
+ * Nombre de archivo seguro para la ruta: sin acentos ni símbolos, como mucho 40 caracteres y con la
+ * extensión del tipo real. Así la URL de descarga cabe en la columna `url` (255 caracteres).
+ */
+function safeFileName(name: string, type: ImageType): string {
+  const base = name
+    .replace(/\.[^.]*$/, "")
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-zA-Z0-9_-]+/g, "_")
+    .replace(/^_+|_+$/g, "")
+    .slice(0, 40);
+  return `${base || "imagen"}.${type.ext}`;
+}
+
+/**
+ * Guarda los bytes en Firebase Storage con el Admin SDK y devuelve la URL pública de descarga.
  * El nombre lleva un UUID delante para que dos archivos con el mismo nombre no se sobrescriban.
  * El Admin SDK no pasa por storage.rules, así que las reglas pueden seguir bloqueando todo acceso directo.
  */
-export async function uploadImage(
+async function saveImage(
   folder: ImageFolder,
-  file: File,
+  bytes: Buffer,
+  type: ImageType,
+  name: string,
 ): Promise<string> {
-  if (!file.type.startsWith("image/")) {
-    throw error(400, "El archivo debe ser una imagen");
-  }
-  if (file.size > MAX_IMAGE_BYTES) {
-    throw error(400, "La imagen no puede pesar más de 10 MB");
-  }
-
-  const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, "_");
-  const path = `${folder}/${randomUUID()}-${safeName}`;
+  const path = `${folder}/${randomUUID()}-${safeFileName(name, type)}`;
   const token = randomUUID();
 
   const bucket = adminStorage.bucket();
-  await bucket.file(path).save(Buffer.from(await file.arrayBuffer()), {
+  await bucket.file(path).save(bytes, {
     resumable: false,
     metadata: {
-      contentType: file.type,
+      contentType: type.mime,
+      // La ruta es única y nunca se sobrescribe: el navegador puede guardarla en caché un año.
+      cacheControl: "public, max-age=31536000, immutable",
       // Token de descarga de Firebase: permite construir la misma URL que da getDownloadURL en el cliente.
       metadata: { firebaseStorageDownloadTokens: token },
     },
   });
 
   return `https://${DOWNLOAD_HOST}/v0/b/${bucket.name}/o/${encodeURIComponent(path)}?alt=media&token=${token}`;
+}
+
+/**
+ * Sube un archivo enviado en el formulario. Se comprueba el contenido real (JPEG, PNG, GIF, WebP o AVIF),
+ * no el tipo que declara el navegador, y que no pase de 10 MB.
+ */
+export async function uploadImage(
+  folder: ImageFolder,
+  file: File,
+): Promise<string> {
+  if (file.size > MAX_IMAGE_BYTES) {
+    throw error(400, "La imagen no puede pesar más de 10 MB");
+  }
+  const bytes = Buffer.from(await file.arrayBuffer());
+  const type = detectImageType(bytes);
+  if (!type)
+    throw error(
+      400,
+      "El archivo debe ser una imagen JPEG, PNG, GIF, WebP o AVIF",
+    );
+
+  return saveImage(folder, bytes, type, file.name);
+}
+
+/**
+ * Descarga una imagen de otra web (ver downloadImage en images.ts) y guarda una copia en Storage,
+ * para que el diseño o la carta no dependan de que el original siga existiendo.
+ */
+export async function importImageFromUrl(
+  folder: ImageFolder,
+  url: string,
+): Promise<string> {
+  try {
+    const image = await downloadImage(url);
+    return await saveImage(folder, image.bytes, image.type, image.name);
+  } catch (err) {
+    if (err instanceof ImageImportError) throw error(400, err.message);
+    throw err;
+  }
+}
+
+/** 400 si la URL de nuestro Storage no apunta a una imagen existente de las carpetas de la app. */
+export async function assertStoredImage(url: string): Promise<void> {
+  const path = storagePathFromUrl(url);
+  if (!path || !APP_FOLDERS.some((folder) => path.startsWith(`${folder}/`))) {
+    throw error(400, "url no es una imagen de Cartas a Bris");
+  }
+  if (url.length > 255)
+    throw error(400, "url no puede tener más de 255 caracteres");
+  const [exists] = await adminStorage.bucket().file(path).exists();
+  if (!exists) throw error(400, "Esa imagen ya no existe en Storage");
 }
 
 /**

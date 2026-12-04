@@ -19,7 +19,7 @@ import {
   assertUsableDesign,
   assertUserExists,
   parseSpotifyTrackId,
-  resolveImageUpdate,
+  resolveImage,
 } from "#lib/server/frames.ts";
 import { deleteUnusedImages, saveWithImage } from "#lib/server/storage.ts";
 
@@ -44,7 +44,7 @@ export const GET: RequestHandler = async ({ params, locals }) => {
 
 /**
  * Solo el autor (o admin). Todos los campos son opcionales; `userId` solo lo puede cambiar un admin.
- * La imagen se cambia subiendo `file` o indicando `url` (https), no las dos cosas.
+ * La imagen se cambia subiendo `file` o indicando `url` (https; si es de otra web se guarda una copia), no las dos cosas.
  * Si cambia, la imagen anterior se borra de Storage cuando ya no la usa nadie.
  */
 export const PUT: RequestHandler = async ({ params, request, locals }) => {
@@ -78,7 +78,7 @@ export const PUT: RequestHandler = async ({ params, request, locals }) => {
     }
 
     const trackId = parseSpotifyTrackId(data.get("trackId"));
-    const image = await resolveImageUpdate(data, "frames_finalized");
+    const image = await resolveImage(data, "frames_finalized");
 
     const frameFinalized = await saveWithImage(image, () =>
       prisma.frames_finalized.update({

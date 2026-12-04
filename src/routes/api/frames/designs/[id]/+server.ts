@@ -16,7 +16,7 @@ import {
   designInclude,
   requireOwner,
 } from "#lib/server/permissions.ts";
-import { assertUserExists, resolveImageUpdate } from "#lib/server/frames.ts";
+import { assertUserExists, resolveImage } from "#lib/server/frames.ts";
 import { deleteUnusedImages, saveWithImage } from "#lib/server/storage.ts";
 
 /** 200 si es público o del usuario; 403 si es privado de otro; 404 si no existe. */
@@ -39,7 +39,7 @@ export const GET: RequestHandler = async ({ params, locals }) => {
 
 /**
  * Solo el autor (o admin). Todos los campos son opcionales; `userId` solo lo puede cambiar un admin.
- * La imagen se cambia subiendo `file` o indicando `url` (https), no las dos cosas.
+ * La imagen se cambia subiendo `file` o indicando `url` (https; si es de otra web se guarda una copia), no las dos cosas.
  * Si cambia, la imagen anterior se borra de Storage cuando ya no la usa nadie.
  */
 export const PUT: RequestHandler = async ({ params, request, locals }) => {
@@ -66,7 +66,7 @@ export const PUT: RequestHandler = async ({ params, request, locals }) => {
       await assertUserExists(createdBy, "userId");
     }
 
-    const image = await resolveImageUpdate(data, "frame_designs");
+    const image = await resolveImage(data, "frame_designs");
 
     const frameDesign = await saveWithImage(image, () =>
       prisma.frame_designs.update({

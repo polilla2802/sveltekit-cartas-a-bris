@@ -18,7 +18,11 @@ import {
   requireOwner,
 } from "#lib/server/permissions.ts";
 import { readShareToken } from "#lib/server/sharing.ts";
-import { assertUserExists, resolveImage } from "#lib/server/frames.ts";
+import {
+  assertUserExists,
+  parseImageSource,
+  resolveImage,
+} from "#lib/server/frames.ts";
 import { deleteUnusedImages, saveWithImage } from "#lib/server/storage.ts";
 
 /**
@@ -77,7 +81,14 @@ export const PUT: RequestHandler = async ({ params, request, locals }) => {
       await assertUserExists(createdBy, "userId");
     }
 
+    // Se valida el origen antes de importar la imagen, para no dejar archivos huérfanos si falla.
+    const sentSource = parseImageSource(data, false);
     const image = await resolveImage(data, "frame_designs");
+    const imageChanged = !!image && image.url !== existing.url;
+    const source =
+      imageChanged && sentSource.sourceUrl === undefined
+        ? parseImageSource(data, true)
+        : sentSource;
 
     const frameDesign = await saveWithImage(image, () =>
       prisma.frame_designs.update({
@@ -89,6 +100,7 @@ export const PUT: RequestHandler = async ({ params, request, locals }) => {
           createdBy,
           isPublic: parseBooleanField(data.get("isPublic"), "isPublic"),
           createdAt: parseCreatedAt(data.get("createdAt")),
+          ...source,
         },
         include: designInclude,
       }),

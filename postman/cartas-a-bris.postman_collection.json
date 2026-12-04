@@ -289,7 +289,21 @@
             "url": {
               "raw": "{{baseUrl}}/api/frames/designs",
               "host": ["{{baseUrl}}"],
-              "path": ["api", "frames", "designs"]
+              "path": ["api", "frames", "designs"],
+              "query": [
+                {
+                  "key": "q",
+                  "value": "valentin",
+                  "description": "Texto a buscar en el nombre del diseño o del tipo (opcional)",
+                  "disabled": true
+                },
+                {
+                  "key": "typeId",
+                  "value": "{{typeId}}",
+                  "description": "Solo diseños de este tipo (opcional)",
+                  "disabled": true
+                }
+              ]
             },
             "description": "🌐 Públicos + los tuyos si envías token (todos si eres admin). Respuesta: `{ frameDesigns }`."
           }
@@ -302,7 +316,21 @@
             "url": {
               "raw": "{{baseUrl}}/api/frames/designs/public",
               "host": ["{{baseUrl}}"],
-              "path": ["api", "frames", "designs", "public"]
+              "path": ["api", "frames", "designs", "public"],
+              "query": [
+                {
+                  "key": "q",
+                  "value": "valentin",
+                  "description": "Texto a buscar en el nombre del diseño o del tipo (opcional)",
+                  "disabled": true
+                },
+                {
+                  "key": "typeId",
+                  "value": "{{typeId}}",
+                  "description": "Solo diseños de este tipo (opcional)",
+                  "disabled": true
+                }
+              ]
             },
             "description": "🌐 Público. Respuesta: `{ frameDesigns }`."
           }
@@ -389,6 +417,20 @@
                   "type": "text",
                   "description": "\"true\" o \"false\" (obligatorio)",
                   "disabled": false
+                },
+                {
+                  "key": "sourceUrl",
+                  "value": "https://pixabay.com/",
+                  "type": "text",
+                  "description": "Página de origen de la imagen (https), p. ej. la de Pixabay, para la atribución (opcional)",
+                  "disabled": true
+                },
+                {
+                  "key": "sourceCredit",
+                  "value": "",
+                  "type": "text",
+                  "description": "Autor de la imagen (opcional, necesita sourceUrl)",
+                  "disabled": true
                 },
                 {
                   "key": "createdAt",
@@ -1213,6 +1255,42 @@
             },
             "description": "🔒 Solo el propio usuario o un admin. ⚠️ Borra todos sus diseños (409 si alguno tiene cartas)."
           }
+        }
+      ]
+    },
+    {
+      "name": "5. Pixabay",
+      "item": [
+        {
+          "name": "Buscar imágenes",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/pixabay?q=flores&type=illustration&page=1",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "pixabay"],
+              "query": [
+                {
+                  "key": "q",
+                  "value": "flores",
+                  "description": "Texto a buscar (obligatorio)"
+                },
+                {
+                  "key": "type",
+                  "value": "illustration",
+                  "description": "all, photo, illustration o vector"
+                },
+                {
+                  "key": "page",
+                  "value": "1",
+                  "description": "Página (1-20), 24 resultados por página"
+                }
+              ]
+            },
+            "description": "👤 Requiere sesión. Busca en Pixabay con la clave del servidor (`PIXABAY_API_KEY`). Las respuestas se cachean 24 h.\n\nPara crear un diseño con una imagen: usa su `largeImageUrl` como `url` en *Crear diseño*, y `pageUrl` y `user` como `sourceUrl` y `sourceCredit`."
+          },
+          "response": []
         }
       ]
     }

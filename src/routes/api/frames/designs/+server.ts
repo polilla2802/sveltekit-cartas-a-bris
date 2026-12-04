@@ -11,17 +11,25 @@ import {
 } from "#lib/server/http.ts";
 import {
   designInclude,
+  designSearchWhere,
   requireUser,
   visibleDesignWhere,
 } from "#lib/server/permissions.ts";
-import { resolveCreator, resolveImage } from "#lib/server/frames.ts";
+import {
+  parseImageSource,
+  resolveCreator,
+  resolveImage,
+} from "#lib/server/frames.ts";
 import { saveWithImage } from "#lib/server/storage.ts";
 
-/** Diseños visibles para quien pregunta: públicos + los suyos (todos si es admin). */
-export const GET: RequestHandler = async ({ locals }) => {
+/**
+ * Diseños visibles para quien pregunta: públicos + los suyos (todos si es admin).
+ * Filtros opcionales: `?q=` (nombre o tipo) y `?typeId=`.
+ */
+export const GET: RequestHandler = async ({ locals, url }) => {
   try {
     const frameDesigns = await prisma.frame_designs.findMany({
-      where: visibleDesignWhere(locals.user),
+      where: { AND: [visibleDesignWhere(locals.user), designSearchWhere(url)] },
       include: designInclude,
       orderBy: { createdAt: "desc" },
     });
@@ -34,7 +42,8 @@ export const GET: RequestHandler = async ({ locals }) => {
 /**
  * Crea un diseño. Requiere sesión.
  * form-data: file* o url*, (url: imagen de otra web, que se copia a Storage, o de nuestro Storage),
- *            typeId*, isPublic*, name, createdAt (ms), userId (solo admin, para crear a nombre de otro)
+ *            typeId*, isPublic*, name, createdAt (ms), userId (solo admin, para crear a nombre de otro),
+ *            sourceUrl y sourceCredit (origen de la imagen y su autor, p. ej. de Pixabay, para la atribución)
  */
 export const POST: RequestHandler = async ({ request, locals }) => {
   const user = requireUser(locals);
@@ -52,6 +61,7 @@ export const POST: RequestHandler = async ({ request, locals }) => {
   }
   if (typeId === undefined) throw error(400, "typeId es obligatorio");
   if (isPublic === undefined) throw error(400, "isPublic es obligatorio");
+  const source = parseImageSource(data, true);
 
   try {
     const type = await prisma.frame_types.findUnique({ where: { id: typeId } });
@@ -71,6 +81,7 @@ export const POST: RequestHandler = async ({ request, locals }) => {
           createdBy,
           isPublic,
           createdAt: parseCreatedAt(data.get("createdAt")),
+          ...source,
         },
         include: designInclude,
       }),

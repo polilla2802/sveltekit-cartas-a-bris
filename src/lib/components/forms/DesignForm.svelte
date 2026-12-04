@@ -16,6 +16,7 @@
   let types: FrameType[] = $state([]);
   let file: File | null = $state(null);
   let url = $state("");
+  let source: { url: string; credit: string } | null = $state(null);
   let name = $state(design?.name ?? "");
   let typeId = $state(design?.typeId ?? "");
   let isPublic = $state(design?.isPublic ?? false);
@@ -39,6 +40,10 @@
     const form = new FormData();
     if (file) form.set("file", file);
     else if (imageUrl) form.set("url", imageUrl);
+    if (source) {
+      form.set("sourceUrl", source.url);
+      form.set("sourceCredit", source.credit);
+    }
     form.set("name", name.trim());
     form.set("typeId", typeId);
     form.set("isPublic", String(isPublic));
@@ -66,6 +71,8 @@
   <ImageInput
     bind:file
     bind:url
+    bind:source
+    pixabay
     currentUrl={design?.url}
     required={!editing}
     label={editing ? "Cambiar imagen" : "Imagen"}

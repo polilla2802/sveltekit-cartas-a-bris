@@ -121,3 +121,35 @@ export async function resolveImage(
   }
   return { url: await importImageFromUrl(folder, url), uploaded: true };
 }
+
+/**
+ * Origen de la imagen de un diseño, para la atribución (p. ej. la página de Pixabay y su autor).
+ * `sourceUrl` debe ser https (se muestra como enlace) y `sourceCredit` necesita `sourceUrl`.
+ * Si cambia la imagen y no se envía origen, se borra: la imagen nueva ya no viene de ahí.
+ */
+export function parseImageSource(
+  data: FormData,
+  imageChanged: boolean,
+): { sourceUrl?: string | null; sourceCredit?: string | null } {
+  const sourceUrl = data.get("sourceUrl")?.toString().trim() ?? "";
+  const sourceCredit = data.get("sourceCredit")?.toString().trim() ?? "";
+
+  if (!sourceUrl) {
+    if (sourceCredit) throw error(400, "sourceCredit necesita sourceUrl");
+    return imageChanged ? { sourceUrl: null, sourceCredit: null } : {};
+  }
+  if (sourceUrl.length > 2048)
+    throw error(400, "sourceUrl no puede tener más de 2048 caracteres");
+  let parsed: URL;
+  try {
+    parsed = new URL(sourceUrl);
+  } catch {
+    throw error(400, "sourceUrl no es una URL válida");
+  }
+  if (parsed.protocol !== "https:")
+    throw error(400, "sourceUrl debe empezar por https://");
+  if (sourceCredit.length > 255)
+    throw error(400, "sourceCredit no puede tener más de 255 caracteres");
+
+  return { sourceUrl: parsed.href, sourceCredit: sourceCredit || null };
+}

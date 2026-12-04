@@ -39,6 +39,9 @@ FIREBASE_ADMIN_PRIVATE_KEY="-----BEGIN PRIVATE KEY-----\n...\n-----END PRIVATE K
 
 # Opcional: uids de Firebase con permisos de admin, separados por comas
 ADMIN_UIDS=
+
+# Búsqueda de imágenes en Pixabay (pestaña Pixabay del formulario de diseño)
+PIXABAY_API_KEY=
 ```
 
 ## Scripts útiles
@@ -57,7 +60,7 @@ ADMIN_UIDS=
 
 ## Crear cartas y diseños
 
-Con sesión iniciada: **Mis diseños → Nuevo diseño** y **Mis cartas → Subir carta**. La imagen puede ser un archivo o la URL de una imagen de otra web (el servidor guarda una copia). El autor ve un botón **Editar** en la página de la carta o del diseño.
+Con sesión iniciada: **Mis diseños → Nuevo diseño** y **Mis cartas → Subir carta**. La imagen puede ser un archivo, la URL de una imagen de otra web o, en los diseños, una imagen buscada en Pixabay (en los dos últimos casos el servidor guarda una copia). Desde la página de una carta se puede compartir (WhatsApp, Telegram, Facebook, X, enlace, QR), crear un enlace secreto para las privadas o compartirla con otros usuarios. El autor ve un botón **Editar** en la página de la carta o del diseño.
 
 También se pueden crear con la API, enviando el token de Firebase (con `-F "url=https://…"` en lugar de `file` para usar una imagen de otra web):
 

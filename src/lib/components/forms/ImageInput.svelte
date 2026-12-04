@@ -1,6 +1,14 @@
 <script lang="ts">
-  // Imagen de un diseño o carta: un archivo del dispositivo o la URL de una imagen de otra web
-  // (el servidor descarga una copia). Solo una de las dos cosas.
+  import PixabayPicker, { type PixabayImage } from "./PixabayPicker.svelte";
+
+  // Imagen de un diseño o carta: un archivo del dispositivo, la URL de una imagen de otra web
+  // o, si `pixabay`, una imagen buscada en Pixabay (en los dos últimos casos el servidor descarga
+  // una copia). Solo una de las tres cosas.
+  interface ImageSource {
+    url: string;
+    credit: string;
+  }
+
   interface Props {
     file?: File | null;
     url?: string;
@@ -8,6 +16,10 @@
     /** Imagen actual al editar: se muestra mientras no se elija otra. */
     currentUrl?: string | null;
     required?: boolean;
+    /** Muestra la pestaña de búsqueda en Pixabay. */
+    pixabay?: boolean;
+    /** Origen de la imagen elegida en Pixabay (página y autor), para la atribución. */
+    source?: ImageSource | null;
   }
 
   let {
@@ -16,23 +28,34 @@
     label = "Imagen",
     currentUrl = null,
     required = false,
+    pixabay = false,
+    source = $bindable(null),
   }: Props = $props();
 
-  let mode: "file" | "url" = $state("file");
+  type Mode = "file" | "url" | "pixabay";
+  let mode: Mode = $state("file");
+  let picked = $state<PixabayImage | null>(null);
   let filePreview: string | null = $state(null);
   let urlPreviewFailed = $state(false);
 
   const ACCEPT = "image/jpeg,image/png,image/gif,image/webp,image/avif";
 
-  function setMode(next: "file" | "url") {
+  function setMode(next: Mode) {
     mode = next;
-    if (next === "file") {
-      url = "";
-    } else {
+    url = "";
+    source = null;
+    picked = null;
+    if (next !== "file") {
       file = null;
       if (filePreview) URL.revokeObjectURL(filePreview);
       filePreview = null;
     }
+  }
+
+  function pick(image: PixabayImage) {
+    picked = image;
+    url = image.largeImageUrl;
+    source = { url: image.pageUrl, credit: image.user };
   }
 
   function onFileChange(event: Event) {
@@ -46,7 +69,13 @@
   let urlPreview = $derived(
     url.trim().startsWith("https://") ? url.trim() : null,
   );
-  let preview = $derived(mode === "file" ? filePreview : urlPreview);
+  let preview = $derived(
+    mode === "file"
+      ? filePreview
+      : mode === "pixabay"
+        ? (picked?.webformatUrl ?? null)
+        : urlPreview,
+  );
 
   $effect(() => {
     // Nueva URL: se vuelve a intentar mostrar la vista previa.
@@ -79,11 +108,24 @@
     >
       URL
     </button>
+    {#if pixabay}
+      <button
+        type="button"
+        role="tab"
+        aria-selected={mode === "pixabay"}
+        class:active={mode === "pixabay"}
+        onclick={() => setMode("pixabay")}
+      >
+        Pixabay
+      </button>
+    {/if}
   </div>
 
   {#if mode === "file"}
     <input type="file" accept={ACCEPT} onchange={onFileChange} />
     <small>JPEG, PNG, GIF, WebP o AVIF de hasta 10 MB.</small>
+  {:else if mode === "pixabay"}
+    <PixabayPicker onselect={pick} selectedId={picked?.id ?? null} />
   {:else}
     <input
       type="url"
@@ -112,6 +154,15 @@
     >
   {:else if currentUrl}
     <img class="preview" src={currentUrl} alt="Imagen actual" />
+  {/if}
+  {#if mode === "pixabay" && picked}
+    <small
+      >Imagen de <a
+        href={picked.pageUrl}
+        target="_blank"
+        rel="noopener noreferrer">{picked.user}</a
+      > en Pixabay</small
+    >
   {/if}
 </fieldset>
 

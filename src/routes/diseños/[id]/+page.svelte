@@ -71,6 +71,17 @@
         ? "Es un enlace secreto: cualquiera que lo tenga puede verlo."
         : "Es privado: el enlace solo funciona para quien ya puede verlo, con la sesión iniciada.",
   );
+
+  // Atribución de la imagen si viene de otra web (p. ej. Pixabay): "Imagen de <autor> en pixabay.com".
+  let sourceSite = $derived.by(() => {
+    const sourceUrl = data.frameDesign?.sourceUrl;
+    if (!sourceUrl) return null;
+    try {
+      return new URL(sourceUrl).hostname.replace(/^www\./, "");
+    } catch {
+      return null;
+    }
+  });
 </script>
 
 <svelte:head>
@@ -141,6 +152,18 @@
         qrCode={data.qrCode}
       />
     </div>
+    {#if sourceSite && data.frameDesign.sourceUrl}
+      <p class="image-credit">
+        Imagen{data.frameDesign.sourceCredit
+          ? ` de ${data.frameDesign.sourceCredit}`
+          : ""} en
+        <a
+          href={data.frameDesign.sourceUrl}
+          target="_blank"
+          rel="noopener noreferrer nofollow">{sourceSite}</a
+        >
+      </p>
+    {/if}
     <ShareBar
       url={`${pageLink}${keyQuery}`}
       title={data.frameDesign.name ?? "Diseño"}
@@ -169,3 +192,15 @@
     <p class="mt-4 text-center text-gray-500">La carta no esta disponible</p>
   {/if}
 </section>
+
+<style>
+  .image-credit {
+    margin-top: 8px;
+    text-align: center;
+    font-size: 0.8rem;
+  }
+
+  .image-credit a {
+    text-decoration: underline;
+  }
+</style>

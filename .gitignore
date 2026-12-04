@@ -58,3 +58,5 @@ dev.nix
 .github/workflows/
 firebase-hosting-merge.yml
 firebase-hosting-pull-request.yml
+# prisma 7 (cliente generado)
+/src/lib/server/generated/

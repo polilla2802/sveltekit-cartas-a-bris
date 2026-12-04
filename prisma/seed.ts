@@ -1,13 +1,16 @@
 // prisma/seed.ts
 // Carga los datos de ejemplo de src/lib/seeders en la BD del .env elegido (prisma:seed:dev / :prod).
 
-import { PrismaClient } from "@prisma/client";
-import frameTypesData from "../src/lib/seeders/frame_types.json" assert { type: "json" };
-import frameDesignsData from "../src/lib/seeders/frame_designs.json" assert { type: "json" };
-import frameFinalizedData from "../src/lib/seeders/frames_finalized.json" assert { type: "json" };
-import userData from "../src/lib/seeders/users.json" assert { type: "json" };
+import { PrismaPg } from "@prisma/adapter-pg";
+import { PrismaClient } from "../src/lib/server/generated/prisma/client";
+import frameTypesData from "../src/lib/seeders/frame_types.json" with { type: "json" };
+import frameDesignsData from "../src/lib/seeders/frame_designs.json" with { type: "json" };
+import frameFinalizedData from "../src/lib/seeders/frames_finalized.json" with { type: "json" };
+import userData from "../src/lib/seeders/users.json" with { type: "json" };
 
-const prisma = new PrismaClient();
+const prisma = new PrismaClient({
+  adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL }),
+});
 
 // Campos opcionales que los JSON pueden traer o no.
 type Optional = { isPublic?: boolean; trackId?: string; createdFor?: number };

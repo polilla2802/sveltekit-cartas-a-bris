@@ -12,7 +12,9 @@
 // --min-age-hours no se borran: pueden ser subidas cuyo registro todavía no se ha guardado.
 
 import { createInterface } from "node:readline/promises";
-import { PrismaClient } from "@prisma/client";
+// El cliente de Prisma 7 es TypeScript generado: por eso el script se ejecuta con tsx.
+import { PrismaPg } from "@prisma/adapter-pg";
+import { PrismaClient } from "../src/lib/server/generated/prisma/client.ts";
 import { cert, initializeApp } from "firebase-admin/app";
 import { getStorage } from "firebase-admin/storage";
 
@@ -51,7 +53,7 @@ if (!projectId || !bucketName || !clientEmail || !privateKey || !process.env.DAT
 
 const app = initializeApp({ credential: cert({ projectId, clientEmail, privateKey }), projectId });
 const bucket = getStorage(app).bucket(bucketName);
-const prisma = new PrismaClient();
+const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL }) });
 
 /** Copia de storagePathFromUrl de src/lib/server/storage.ts. */
 function storagePathFromUrl(url) {

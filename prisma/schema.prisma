@@ -1,12 +1,14 @@
+// Prisma 7: el cliente se genera como código TypeScript dentro de src/ (no se sube a git; lo crea
+// `prisma generate`, que se ejecuta en el build y en postinstall). Ya no hay binarios por plataforma.
 generator client {
-  provider      = "prisma-client-js"
-  // native = la máquina local; rhel-openssl-3.0.x = funciones de Vercel (Node 22, Amazon Linux 2023)
-  binaryTargets = ["native", "rhel-openssl-3.0.x"]
+  provider     = "prisma-client"
+  output       = "../src/lib/server/generated/prisma"
+  moduleFormat = "esm"
 }
 
+// La URL de conexión está en prisma.config.ts.
 datasource db {
   provider = "cockroachdb"
-  url      = env("DATABASE_URL")
 }
 
 model frame_designs {

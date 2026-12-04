@@ -1,5 +1,5 @@
 import { error } from "@sveltejs/kit";
-import { Prisma } from "@prisma/client";
+import { Prisma } from "$lib/server/generated/prisma/client";
 import type { RequestHandler } from "./$types";
 import prisma from "$lib/prisma";
 import {

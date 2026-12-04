@@ -1,5 +1,5 @@
 import { error, isHttpError, json } from "@sveltejs/kit";
-import { Prisma } from "@prisma/client";
+import { Prisma } from "$lib/server/generated/prisma/client";
 import { bigIntToString } from "$utils/bigIntToString";
 
 /** Respuesta JSON convirtiendo los BigInt (ids) a string. */

@@ -5,6 +5,7 @@
 	"scripts": {
 		"dev": "vite --mode development",
 		"build": "prisma generate && vite build --mode production",
+		"postinstall": "prisma generate",
 		"preview": "vite preview --mode production",
 		"check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
 		"check:watch": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json --watch",
@@ -23,8 +24,8 @@
 		"prisma:seed:prod": "dotenv -e .env.production -- tsx prisma/seed.ts",
 		"token:dev": "dotenv -e .env.development -- node scripts/get-id-token.mjs",
 		"token:prod": "dotenv -e .env.production -- node scripts/get-id-token.mjs",
-		"storage:clean:dev": "dotenv -e .env.development -- node scripts/storage-cleanup.mjs",
-		"storage:clean:prod": "dotenv -e .env.production -- node scripts/storage-cleanup.mjs"
+		"storage:clean:dev": "dotenv -e .env.development -- tsx scripts/storage-cleanup.mjs",
+		"storage:clean:prod": "dotenv -e .env.production -- tsx scripts/storage-cleanup.mjs"
 	},
 	"devDependencies": {
 		"@iconify/svelte": "^5.2.4",
@@ -32,12 +33,13 @@
 		"@sveltejs/kit": "^2.70.4",
 		"@sveltejs/vite-plugin-svelte": "^4.0.4",
 		"@types/node": "^20.12.12",
+		"@types/pg": "^8.23.1",
 		"autoprefixer": "^10.4.17",
 		"dotenv-cli": "^7.4.2",
 		"postcss": "^8.4.35",
 		"prettier": "^3.1.1",
 		"prettier-plugin-svelte": "^3.5.2",
-		"prisma": "^5.14.0",
+		"prisma": "^7.10.1",
 		"svelte": "^5.60.2",
 		"svelte-check": "^4.7.9",
 		"tailwindcss": "^3.4.1",
@@ -48,12 +50,11 @@
 	},
 	"type": "module",
 	"dependencies": {
-		"@prisma/client": "^5.14.0",
+		"@prisma/adapter-pg": "^7.10.1",
+		"@prisma/client": "^7.10.1",
 		"dotenv": "^16.4.5",
 		"firebase": "^13.4.0",
-		"firebase-admin": "^14.5.1"
-	},
-	"prisma": {
-		"seed": "tsx prisma/seed.ts"
+		"firebase-admin": "^14.5.1",
+		"pg": "^8.23.1"
 	}
 }

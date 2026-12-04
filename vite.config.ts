@@ -1,3 +1,5 @@
+import adapter from "@sveltejs/adapter-vercel";
+import { vitePreprocess } from "@sveltejs/vite-plugin-svelte";
 import { defineConfig } from "vite";
 import { sveltekit } from "@sveltejs/kit/vite";
 import * as dotenv from "dotenv";
@@ -28,11 +30,22 @@ export default defineConfig({
       process.env.VITE_FIREBASE_APP_ID,
     ),
   },
-  plugins: [sveltekit()],
-  server: {
-    port: port,
-  },
-  preview: {
-    port: port,
-  },
+  plugins: [
+    sveltekit({
+      preprocess: vitePreprocess(),
+      // Vercel con Node 22 (debe coincidir con la versión de Node del proyecto en Vercel).
+      adapter: adapter({ runtime: "nodejs22.x" }),
+
+      csrf: {
+        // Se confía en cualquier origen para poder subir cartas/diseños con multipart/form-data desde
+        // Postman o curl (no envían cabecera Origin y SvelteKit las rechazaría). Equivale al antiguo
+        // `checkOrigin: false` de SvelteKit 2.
+        // Es seguro porque las escrituras solo aceptan el token en `Authorization: Bearer`, nunca por
+        // cookie (ver src/lib/server/session.ts), y un navegador no puede añadir ese header desde otra web.
+        trustedOrigins: ["*"],
+      },
+    }),
+  ],
+  server: { port },
+  preview: { port },
 });

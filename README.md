@@ -2,13 +2,13 @@
 
 Web para crear y compartir **cartas personalizadas**: imágenes hechas sobre un diseño, dirigidas a una persona y, opcionalmente, con una canción de Spotify. Las cartas y los diseños pueden ser públicos (aparecen en la galería) o privados (solo los ven el autor y el destinatario).
 
-**Stack:** SvelteKit 2 · Svelte 4 · TypeScript · Tailwind · Prisma + CockroachDB · Firebase (Auth, Storage) · Vercel
+**Stack:** SvelteKit 3 · Svelte 5 · TypeScript · Tailwind 4 · Prisma 7 + CockroachDB · Firebase (Auth, Storage) · Vercel
 
 📖 La documentación técnica completa (arquitectura, modelo de datos, permisos, API y despliegue) está en **[DOCUMENTACION.md](DOCUMENTACION.md)**.
 
 ## Puesta en marcha
 
-Requisitos: Node 22 (la versión de Vercel) y acceso a los proyectos de Firebase y a la base de datos.
+Requisitos: Node 22.17 o superior (la versión de Vercel; `nvm use` toma la de `.nvmrc`) y acceso a los proyectos de Firebase y a la base de datos.
 
 ```bash
 npm install
@@ -72,9 +72,9 @@ Todos los endpoints y sus permisos están en [DOCUMENTACION.md § 7](DOCUMENTACI
 
 ## Despliegue
 
-**Vercel**, con `@sveltejs/adapter-vercel` y runtime `nodejs22.x` (ver `svelte.config.js`). Cada push a `main` despliega producción. Las variables de entorno se configuran en _Settings → Environment Variables_ del proyecto en Vercel.
+**Vercel**, con `@sveltejs/adapter-vercel` y runtime `nodejs22.x` (ver `vite.config.ts`). Cada push a `main` despliega producción. Las variables de entorno se configuran en _Settings → Environment Variables_ del proyecto en Vercel.
 
-Si cambias la versión de Node en Vercel, cambia también `runtime` en `svelte.config.js`.
+Si cambias la versión de Node en Vercel, cambia también `runtime` en `vite.config.ts`.
 
 Las reglas de Storage se publican con `firebase deploy --only storage`.
 

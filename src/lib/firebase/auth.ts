@@ -10,7 +10,7 @@ import {
   type User,
   type UserCredential,
 } from "firebase/auth";
-import { browser } from "$app/environment";
+import { browser } from "$app/env";
 import { auth } from "./firebase";
 
 // La sesión de Firebase se guarda en el navegador (sobrevive a cerrar la pestaña).

@@ -2,9 +2,9 @@
   import { page } from "$app/state";
   import { afterNavigate, beforeNavigate } from "$app/navigation";
   import Icon from "@iconify/svelte";
-  import FrameDesign from "$lib/components/frames/FrameDesign.svelte";
-  import Welcome from "$lib/components/messages/Welcome.svelte";
-  import { authState } from "$lib/firebase/session";
+  import FrameDesign from "#lib/components/frames/FrameDesign.svelte";
+  import Welcome from "#lib/components/messages/Welcome.svelte";
+  import { authState } from "#lib/firebase/session.ts";
   import type { PageData } from "./$types";
 
   interface Props {
@@ -15,11 +15,15 @@
   const baseUrl: string = page.url.origin;
   let loading = $state(false);
 
-  beforeNavigate(() => {
+  beforeNavigate(({ shallow, type }) => {
+    if (shallow && type === 'goto') return;
+
     loading = true;
   });
 
-  afterNavigate(() => {
+  afterNavigate(({ shallow, type }) => {
+    if (shallow && type === 'goto') return;
+
     loading = false;
   });
 
@@ -40,7 +44,12 @@
 
   <!-- Open Graph / Facebook -->
   <meta property="og:type" content="website" />
-  <meta property="og:title" content={data.frameDesign?.name ?? "Diseño"} />
+
+  <meta
+    property="og:title"
+    content={data.frameDesign?.name ?? "Diseño"}
+  />
+
   <meta
     property="og:description"
     content="Una diseño personalizado creado en Cartas a Bris."
@@ -50,7 +59,12 @@
 
   <!-- Twitter -->
   <meta name="twitter:card" content="summary_large_image" />
-  <meta name="twitter:title" content={data.frameDesign?.name ?? "Diseño"} />
+
+  <meta
+    name="twitter:title"
+    content={data.frameDesign?.name ?? "Diseño"}
+  />
+
   <meta
     name="twitter:description"
     content="Una diseño personalizado creado en Cartas a Bris."
@@ -76,11 +90,11 @@
       />
     </div>
   {:else if data.frameDesign}
-    <Welcome title={data.frameDesign.name ?? "Diseño"}></Welcome>
+    <Welcome title={data.frameDesign.name ?? "Diseño"} />
     <div class="frame-single-container">
       <FrameDesign
         frameDesign={data.frameDesign}
-        {baseUrl}
+        baseUrl={baseUrl}
         isSingle={true}
         qrCode={data.qrCode}
       />

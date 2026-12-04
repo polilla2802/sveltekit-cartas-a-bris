@@ -1,12 +1,12 @@
 <script lang="ts">
   import { page } from "$app/state";
-  import { authState } from "$lib/firebase/session";
+  import { authState } from "#lib/firebase/session.ts";
   import MobileMenu from "./MobileMenu.svelte";
   import {
     takeMeToLogin,
     takeMeToLogout,
     takeMeToRegister,
-  } from "$utils/routing";
+  } from "#utils/routing.ts";
 
   let loading = $derived(!$authState.ready);
   let currentUser = $derived($authState.user);

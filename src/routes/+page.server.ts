@@ -1,4 +1,4 @@
-import type { FramesFinalizedData } from "$lib/types/frame";
+import type { FramesFinalizedData } from "#lib/types/frame.ts";
 import type { PageServerLoad } from "./$types";
 
 export const load: PageServerLoad = async ({ fetch }) => {

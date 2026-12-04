@@ -1,7 +1,7 @@
 import { error } from "@sveltejs/kit";
 import type { RequestHandler } from "./$types";
-import prisma from "$lib/prisma";
-import { ok, rethrow } from "$lib/server/http";
+import prisma from "#lib/prisma.ts";
+import { ok, rethrow } from "#lib/server/http.ts";
 
 /** Perfil por uid de Firebase. Solo el propio usuario (o un admin). 404 si aún no está registrado. */
 export const GET: RequestHandler = async ({ params, locals }) => {

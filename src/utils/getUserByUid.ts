@@ -1,5 +1,5 @@
-import { apiFetch, readApiError } from "$lib/api";
-import type { User } from "$lib/types/user";
+import { apiFetch, readApiError } from "#lib/api.ts";
+import type { User } from "#lib/types/user.ts";
 
 /** Perfil de la BD del usuario de Firebase con sesión. Devuelve null si aún no está registrado. */
 export async function getUserByUid(uid: string): Promise<User | null> {

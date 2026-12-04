@@ -1,15 +1,15 @@
 <script lang="ts">
   import { page } from "$app/state";
-  import FrameFinalized from "$lib/components/frames/FrameFinalized.svelte";
-  import Welcome from "$lib/components/messages/Welcome.svelte";
-  import { apiFetch, readApiError } from "$lib/api";
-  import { authState } from "$lib/firebase/session";
-  import { getUserByUid } from "$utils/getUserByUid";
-  import { isNew } from "$utils/isNew";
+  import FrameFinalized from "#lib/components/frames/FrameFinalized.svelte";
+  import Welcome from "#lib/components/messages/Welcome.svelte";
+  import { apiFetch, readApiError } from "#lib/api.ts";
+  import { authState } from "#lib/firebase/session.ts";
+  import { getUserByUid } from "#utils/getUserByUid.ts";
+  import { isNew } from "#utils/isNew.ts";
   import type {
     FramesFinalizedData,
     FrameFinalized as Item,
-  } from "$lib/types/frame";
+  } from "#lib/types/frame.ts";
 
   const title: string = "Cartas Nuevas";
   const baseUrl: string = page.url.origin;

@@ -1,10 +1,10 @@
 import { error } from "@sveltejs/kit";
-import { Prisma } from "$lib/server/generated/prisma/client";
+import { Prisma } from "#lib/server/generated/prisma/client.ts";
 import type { RequestHandler } from "./$types";
-import prisma from "$lib/prisma";
-import { ok, parseId, rethrow } from "$lib/server/http";
-import { deleteUnusedImages } from "$lib/server/storage";
-import { designInclude, requireSelfOrAdmin } from "$lib/server/permissions";
+import prisma from "#lib/prisma.ts";
+import { ok, parseId, rethrow } from "#lib/server/http.ts";
+import { deleteUnusedImages } from "#lib/server/storage.ts";
+import { designInclude, requireSelfOrAdmin } from "#lib/server/permissions.ts";
 
 /** Diseños creados por un usuario (incluye privados). Solo el propio usuario o un admin. */
 export const GET: RequestHandler = async ({ params, locals }) => {

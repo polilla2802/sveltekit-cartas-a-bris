@@ -1,6 +1,6 @@
 import { error } from "@sveltejs/kit";
 import type { RequestHandler } from "./$types";
-import prisma from "$lib/prisma";
+import prisma from "#lib/prisma.ts";
 import {
   getFile,
   ok,
@@ -9,14 +9,14 @@ import {
   parseCreatedAt,
   parseOptionalId,
   rethrow,
-} from "$lib/server/http";
+} from "#lib/server/http.ts";
 import {
   designInclude,
   requireUser,
   visibleDesignWhere,
-} from "$lib/server/permissions";
-import { resolveCreator } from "$lib/server/frames";
-import { saveWithImage, uploadImage } from "$lib/server/storage";
+} from "#lib/server/permissions.ts";
+import { resolveCreator } from "#lib/server/frames.ts";
+import { saveWithImage, uploadImage } from "#lib/server/storage.ts";
 
 /** Diseños visibles para quien pregunta: públicos + los suyos (todos si es admin). */
 export const GET: RequestHandler = async ({ locals }) => {

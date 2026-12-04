@@ -1,11 +1,11 @@
 <script lang="ts">
   import { page } from "$app/state";
-  import FrameDesign from "$lib/components/frames/FrameDesign.svelte";
-  import Welcome from "$lib/components/messages/Welcome.svelte";
-  import { apiFetch, readApiError } from "$lib/api";
-  import { authState } from "$lib/firebase/session";
-  import { getUserByUid } from "$utils/getUserByUid";
-  import type { FrameDesignsData, FrameDesign as Item } from "$lib/types/frame";
+  import FrameDesign from "#lib/components/frames/FrameDesign.svelte";
+  import Welcome from "#lib/components/messages/Welcome.svelte";
+  import { apiFetch, readApiError } from "#lib/api.ts";
+  import { authState } from "#lib/firebase/session.ts";
+  import { getUserByUid } from "#utils/getUserByUid.ts";
+  import type { FrameDesignsData, FrameDesign as Item } from "#lib/types/frame.ts";
 
   const title: string = "Mis Diseños";
   const baseUrl: string = page.url.origin;

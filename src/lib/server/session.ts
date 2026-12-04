@@ -1,5 +1,5 @@
 import type { RequestEvent } from "@sveltejs/kit";
-import prisma from "$lib/prisma";
+import prisma from "#lib/prisma.ts";
 import { adminAuth } from "./firebaseAdmin";
 
 /** Cookie con el ID token de Firebase. Firebase Hosting solo reenvía al SSR la cookie llamada `__session`. */

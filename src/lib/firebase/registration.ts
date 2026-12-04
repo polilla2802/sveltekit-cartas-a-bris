@@ -1,6 +1,6 @@
 import type { User as FirebaseUser } from "firebase/auth";
-import { apiFetch, readApiError } from "$lib/api";
-import { getUserByUid } from "$utils/getUserByUid";
+import { apiFetch, readApiError } from "#lib/api.ts";
+import { getUserByUid } from "#utils/getUserByUid.ts";
 import { deleteCurrentUser } from "./auth";
 
 export interface RegistrationProfile {

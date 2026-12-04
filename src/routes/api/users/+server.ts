@@ -1,13 +1,13 @@
 import { error } from "@sveltejs/kit";
 import type { RequestHandler } from "./$types";
-import prisma from "$lib/prisma";
-import { ok, optionalString, rethrow } from "$lib/server/http";
-import { requireUser } from "$lib/server/permissions";
+import prisma from "#lib/prisma.ts";
+import { ok, optionalString, rethrow } from "#lib/server/http.ts";
+import { requireUser } from "#lib/server/permissions.ts";
 import {
   assertUserNameFree,
   generateUserName,
   parseProfileFields,
-} from "$lib/server/users";
+} from "#lib/server/users.ts";
 
 /**
  * Directorio de usuarios (requiere sesión). Sirve para encontrar el `id` del destinatario de una carta.

@@ -21,16 +21,16 @@ Cada diseño y cada carta puede ser **pública** (aparece en las galerías) o **
 
 | Capa                       | Tecnología                                                                                                                  |
 | -------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
-| Framework                  | **SvelteKit 2** + **Svelte 4** (TypeScript), con `@sveltejs/adapter-vercel` (runtime `nodejs22.x`)                          |
-| Estilos                    | **Tailwind CSS 3** + CSS en cada componente + fuentes locales en `static/fonts`                                             |
-| Base de datos              | **CockroachDB** (compatible con Postgres) vía **Prisma 5**                                                                  |
+| Framework                  | **SvelteKit 3** + **Svelte 5** con runes (TypeScript 6, Vite 8), con `@sveltejs/adapter-vercel` 7 (runtime `nodejs22.x`)    |
+| Estilos                    | **Tailwind CSS 4** (tema en `@theme` de app.css) + CSS en cada componente + fuentes locales en `static/fonts`               |
+| Base de datos              | **CockroachDB** (compatible con Postgres) vía **Prisma 7** (adaptador `@prisma/adapter-pg`)                                 |
 | Autenticación              | **Firebase Auth** en el navegador (email/password y Google) + **Firebase Admin SDK** en el servidor para verificar el token |
 | Almacenamiento de imágenes | **Firebase Storage** (`frame_designs/` y `frames_finalized/`); las subidas las hace el servidor con el Admin SDK            |
 | Hosting                    | **Vercel** (SSR en funciones serverless con Node 22)                                                                        |
 | Servicios externos         | `api.qrserver.com` (genera las imágenes QR), Spotify embed (reproductor)                                                    |
 | Iconos                     | `@iconify/svelte`                                                                                                           |
 
-Alias configurados en `svelte.config.js`: `$lib` → `src/lib` y `$utils` → `src/utils`.
+Importaciones internas con _subpath imports_ de Node (`imports` en package.json): `#lib/…` → `src/lib/…` y `#utils/…` → `src/utils/…`, siempre con extensión (`#lib/api.ts`). La configuración de SvelteKit está en [vite.config.ts](vite.config.ts) (en SvelteKit 3 ya no existe `svelte.config.js`).
 
 ---
 
@@ -67,7 +67,7 @@ Alias configurados en `svelte.config.js`: `$lib` → `src/lib` y `$utils` → `s
 │   │   │   ├── frames.ts      #   validaciones de cartas y diseños (diseño usable, Spotify…)
 │   │   │   ├── users.ts       #   validación del perfil y nombres de usuario únicos
 │   │   │   └── storage.ts     #   subida y borrado de imágenes
-│   │   ├── prisma.ts          # Instancia única de PrismaClient
+│   │   ├── prisma.ts          # Instancia única de PrismaClient (con el adaptador de pg)
 │   │   ├── seeders/*.json     # Datos de ejemplo para el seed
 │   │   ├── styles/app.css     # Tailwind + @font-face + estilos globales
 │   │   └── types/             # Interfaces de las respuestas de la API
@@ -77,8 +77,8 @@ Alias configurados en `svelte.config.js`: `$lib` → `src/lib` y `$utils` → `s
 │   └── utils/                 # Auxiliares de cliente (fechas, QR, isNew, routing…)
 ├── static/                    # favicon, fuentes, imágenes (sobre, "nuevo"), logos, sonidos
 ├── firebase.json / .firebaserc / storage.rules
-├── tailwind.config.js         # Colores (primaryPink, primaryBlue, golden…) y fuentes
-└── vite.config.ts             # Carga .env.<NODE_ENV> e inyecta las variables de Firebase
+├── prisma.config.ts           # CLI de Prisma: URL de la BD, migraciones y seed
+└── vite.config.ts             # Configuración de SvelteKit (adapter, CSRF), carga .env.<NODE_ENV> e inyecta las variables de Firebase
 ```
 
 ---
@@ -168,7 +168,7 @@ En el navegador, [src/lib/firebase/session.ts](src/lib/firebase/session.ts):
 
 - Expone el store `authState` (`{ user, ready }`). Header, menú y páginas lo usan en lugar de registrar cada uno su propio `onAuthStateChanged`.
 - Escucha `onIdTokenChanged` y copia el ID token a la cookie `__session`. El token dura 1 hora y Firebase lo renueva solo.
-- [+layout.svelte](src/routes/+layout.svelte) compara el usuario del navegador con el que vio el servidor (`data.sessionUid`, de [+layout.server.ts](src/routes/+layout.server.ts)). Si no coinciden (login, logout o token caducado), ejecuta `invalidateAll()` para que los `load` del servidor se repitan con la sesión correcta.
+- [+layout.svelte](src/routes/+layout.svelte) compara el usuario del navegador con el que vio el servidor (`data.sessionUid`, de [+layout.server.ts](src/routes/+layout.server.ts)). Si no coinciden (login, logout o token caducado), ejecuta `refreshAll()` para que los `load` del servidor se repitan con la sesión correcta.
 
 ```mermaid
 sequenceDiagram
@@ -420,6 +420,8 @@ Prisma (cada script elige el `.env` con `dotenv-cli`):
 | `prisma:reset:dev` / `:prod`    | —       | ⚠️ **Borra la BD** y reaplica las migraciones (`reset:prod` borra producción)                                   |
 | `prisma:seed:dev` / `:prod`     | —       | Ejecuta [prisma/seed.ts](prisma/seed.ts) con los JSON de `src/lib/seeders`                                      |
 
+La URL de la BD que usa el CLI está en [prisma.config.ts](prisma.config.ts) (la toma de `DATABASE_URL`). Desde Prisma 7, `migrate dev` ya no ejecuta el seed ni `prisma generate` por su cuenta.
+
 Flujo típico para cambiar el esquema:
 
 1. Editar `prisma/schema.prisma`.
@@ -431,10 +433,10 @@ Flujo típico para cambiar el esquema:
 
 ## 10. Despliegue
 
-- **Vercel**, con [`@sveltejs/adapter-vercel`](svelte.config.js) y runtime `nodejs22.x`. La versión de Node del proyecto en Vercel debe ser **22.x**: si la cambias, cambia también `runtime` en `svelte.config.js`.
+- **Vercel**, con [`@sveltejs/adapter-vercel`](vite.config.ts) y runtime `nodejs22.x`. La versión de Node del proyecto en Vercel debe ser **22.x** (SvelteKit 3 pide 22.17 o superior): si la cambias, cambia también `runtime` en `vite.config.ts`.
   - Antes se usaba `adapter-auto`, que instala `adapter-vercel@4` en cada build. Esa versión solo admite Node 18 y 20, por eso el build fallaba con Node 22 (`Unsupported Node.js version`).
 - Cada push a `main` despliega producción. El build ejecuta `npm run build` (`prisma generate` + `vite build`).
-- Prisma genera también el motor `rhel-openssl-3.0.x` (`binaryTargets` en [schema.prisma](prisma/schema.prisma)), que es el que usan las funciones de Vercel.
+- Prisma 7 genera el cliente como TypeScript en `src/lib/server/generated/prisma` (no está en git: lo crean `postinstall` y el build). No usa binarios por plataforma, así que funciona igual en local y en Vercel.
 - **Variables de entorno** en Vercel (_Settings → Environment Variables_): las de la [sección 8](#8-entornos-y-variables). Las `VITE_FIREBASE_*` hacen falta durante el build. `FIREBASE_ADMIN_CLIENT_EMAIL` y `FIREBASE_ADMIN_PRIVATE_KEY` son obligatorias para subir imágenes: Vercel no tiene credenciales de Google.
 - [firebase.json](firebase.json) y [.firebaserc](.firebaserc) se siguen usando para Storage: `firebase deploy --only storage` publica [storage.rules](storage.rules), que bloquean todo acceso directo. Es lo esperado: las subidas las hace el servidor.
 - Convención de versiones: commits "Build X.Y.Z+N" que actualizan `version` en `package.json`.
@@ -467,4 +469,4 @@ Flujo típico para cambiar el esquema:
 ### Pendiente o a tener en cuenta
 
 - Las URLs de descarga de Storage son públicas para quien las tenga: una carta privada es segura mientras nadie comparta la URL de la imagen.
-- `csrf.checkOrigin` sigue desactivado para poder subir desde Postman sin cabecera `Origin`. Es seguro porque las escrituras solo aceptan el header `Authorization` (ver el comentario en [svelte.config.js](svelte.config.js)).
+- `csrf.trustedOrigins: ["*"]` permite subir desde Postman sin cabecera `Origin` (equivale al antiguo `checkOrigin: false`). Es seguro porque las escrituras solo aceptan el header `Authorization` (ver el comentario en [vite.config.ts](vite.config.ts)).

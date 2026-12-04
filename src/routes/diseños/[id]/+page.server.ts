@@ -1,5 +1,5 @@
-import type { FrameDesign } from "$lib/types/frame";
-import { FrameTypes, getQRCodeImage } from "$utils/getQRcode";
+import type { FrameDesign } from "#lib/types/frame.ts";
+import { FrameTypes, getQRCodeImage } from "#utils/getQRcode.ts";
 import type { PageServerLoad } from "./$types";
 
 export const load: PageServerLoad = async ({ params, fetch, url }) => {

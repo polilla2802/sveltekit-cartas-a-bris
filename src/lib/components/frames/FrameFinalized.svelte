@@ -1,7 +1,7 @@
 <script lang="ts">
-  import type { FrameFinalized } from "$lib/types/frame";
-  import { formatToEST } from "$utils/getESTTime";
-  import { isNew } from "$utils/isNew";
+  import type { FrameFinalized } from "#lib/types/frame.ts";
+  import { formatToEST } from "#utils/getESTTime.ts";
+  import { isNew } from "#utils/isNew.ts";
   interface Props {
     frameFinalized: FrameFinalized;
     baseUrl: string;

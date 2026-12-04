@@ -2,10 +2,10 @@
   import { goto } from "$app/navigation";
   import { getAdditionalUserInfo } from "firebase/auth";
   import Icon from "@iconify/svelte";
-  import { signInWithGoogle, signUpWithMail } from "$lib/firebase/auth";
-  import { ensureAppUser, registerAppUser } from "$lib/firebase/registration";
-  import { authState } from "$lib/firebase/session";
-  import Welcome from "$lib/components/messages/Welcome.svelte";
+  import { signInWithGoogle, signUpWithMail } from "#lib/firebase/auth.ts";
+  import { ensureAppUser, registerAppUser } from "#lib/firebase/registration.ts";
+  import { authState } from "#lib/firebase/session.ts";
+  import Welcome from "#lib/components/messages/Welcome.svelte";
 
   const title: string = "Registrate";
 

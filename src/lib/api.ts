@@ -1,4 +1,4 @@
-import { auth } from "$lib/firebase/firebase";
+import { auth } from "#lib/firebase/firebase.ts";
 
 /**
  * fetch a la API propia añadiendo `Authorization: Bearer <ID token>` si hay sesión.

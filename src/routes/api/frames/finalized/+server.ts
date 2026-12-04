@@ -1,6 +1,6 @@
 import { error } from "@sveltejs/kit";
 import type { RequestHandler } from "./$types";
-import prisma from "$lib/prisma";
+import prisma from "#lib/prisma.ts";
 import {
   getFile,
   ok,
@@ -9,19 +9,19 @@ import {
   parseCreatedAt,
   parseOptionalId,
   rethrow,
-} from "$lib/server/http";
+} from "#lib/server/http.ts";
 import {
   finalizedInclude,
   requireUser,
   visibleFinalizedWhere,
-} from "$lib/server/permissions";
+} from "#lib/server/permissions.ts";
 import {
   assertUsableDesign,
   assertUserExists,
   parseSpotifyTrackId,
   resolveCreator,
-} from "$lib/server/frames";
-import { saveWithImage, uploadImage } from "$lib/server/storage";
+} from "#lib/server/frames.ts";
+import { saveWithImage, uploadImage } from "#lib/server/storage.ts";
 
 /** Cartas visibles para quien pregunta: públicas + creadas o recibidas por él (todas si es admin). */
 export const GET: RequestHandler = async ({ locals }) => {

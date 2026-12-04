@@ -1,9 +1,9 @@
 import { error } from "@sveltejs/kit";
 import type { RequestHandler } from "./$types";
-import prisma from "$lib/prisma";
-import { ok, optionalString, parseId, rethrow } from "$lib/server/http";
-import { requireAdmin } from "$lib/server/permissions";
-import { deleteUnusedImages } from "$lib/server/storage";
+import prisma from "#lib/prisma.ts";
+import { ok, optionalString, parseId, rethrow } from "#lib/server/http.ts";
+import { requireAdmin } from "#lib/server/permissions.ts";
+import { deleteUnusedImages } from "#lib/server/storage.ts";
 
 export const GET: RequestHandler = async ({ params }) => {
   const id = parseId(params.id, "Frame Type ID");

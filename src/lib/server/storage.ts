@@ -1,6 +1,6 @@
 import { error } from "@sveltejs/kit";
 import { randomUUID } from "node:crypto";
-import prisma from "$lib/prisma";
+import prisma from "#lib/prisma.ts";
 import { adminStorage } from "./firebaseAdmin";
 
 const MAX_IMAGE_BYTES = 10 * 1024 * 1024; // 10 MB

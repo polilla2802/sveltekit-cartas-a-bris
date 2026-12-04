@@ -1,8 +1,11 @@
 import type { RequestHandler } from "./$types";
-import prisma from "$lib/prisma";
-import { ok, parseId, rethrow } from "$lib/server/http";
-import { deleteUnusedImages } from "$lib/server/storage";
-import { finalizedInclude, requireSelfOrAdmin } from "$lib/server/permissions";
+import prisma from "#lib/prisma.ts";
+import { ok, parseId, rethrow } from "#lib/server/http.ts";
+import { deleteUnusedImages } from "#lib/server/storage.ts";
+import {
+  finalizedInclude,
+  requireSelfOrAdmin,
+} from "#lib/server/permissions.ts";
 
 /** Cartas creadas por un usuario (incluye privadas). Solo el propio usuario o un admin. */
 export const GET: RequestHandler = async ({ params, locals }) => {

@@ -1,9 +1,9 @@
 import { error } from "@sveltejs/kit";
 import type { RequestHandler } from "./$types";
-import prisma from "$lib/prisma";
-import { ok, parseId, rethrow } from "$lib/server/http";
-import { requireSelfOrAdmin } from "$lib/server/permissions";
-import { assertUserNameFree, parseProfileFields } from "$lib/server/users";
+import prisma from "#lib/prisma.ts";
+import { ok, parseId, rethrow } from "#lib/server/http.ts";
+import { requireSelfOrAdmin } from "#lib/server/permissions.ts";
+import { assertUserNameFree, parseProfileFields } from "#lib/server/users.ts";
 
 /** Perfil completo. Solo el propio usuario o un admin. */
 export const GET: RequestHandler = async ({ params, locals }) => {

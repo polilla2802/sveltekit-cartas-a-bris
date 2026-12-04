@@ -1,13 +1,13 @@
-import { error, isHttpError, json } from "@sveltejs/kit";
-import { Prisma } from "$lib/server/generated/prisma/client";
-import { bigIntToString } from "$utils/bigIntToString";
+import { error, isHttpError } from "@sveltejs/kit";
+import { Prisma } from "#lib/server/generated/prisma/client.ts";
+import { bigIntToString } from "#utils/bigIntToString.ts";
 
 /** Respuesta JSON convirtiendo los BigInt (ids) a string. */
 export function ok(
   body: Record<string, unknown>,
   init?: ResponseInit,
 ): Response {
-  return json(JSON.parse(JSON.stringify(body, bigIntToString)), init);
+  return Response.json(JSON.parse(JSON.stringify(body, bigIntToString)), init);
 }
 
 /** Convierte un parámetro de ruta en id BigInt; 400 si no es un número entero positivo. */

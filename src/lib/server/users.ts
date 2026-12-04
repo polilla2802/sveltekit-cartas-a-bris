@@ -1,5 +1,5 @@
 import { error } from "@sveltejs/kit";
-import prisma from "$lib/prisma";
+import prisma from "#lib/prisma.ts";
 import { optionalString } from "./http";
 
 const GENDERS = new Set(["M", "F", "O"]);

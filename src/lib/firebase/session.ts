@@ -1,9 +1,9 @@
-import { browser } from "$app/environment";
+import { browser } from "$app/env";
 import { onIdTokenChanged, type User } from "firebase/auth";
 import { writable } from "svelte/store";
 import { auth } from "./firebase";
 
-/** Debe coincidir con SESSION_COOKIE en $lib/server/session.ts (Firebase Hosting solo reenvía `__session`). */
+/** Debe coincidir con SESSION_COOKIE en #lib/server/session.ts (Firebase Hosting solo reenvía `__session`). */
 const SESSION_COOKIE = "__session";
 
 export interface AuthState {

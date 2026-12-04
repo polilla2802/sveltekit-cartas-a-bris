@@ -1,7 +1,7 @@
 <script lang="ts">
   import { page } from "$app/state";
-  import FrameFinalized from "$lib/components/frames/FrameFinalized.svelte";
-  import Welcome from "$lib/components/messages/Welcome.svelte";
+  import FrameFinalized from "#lib/components/frames/FrameFinalized.svelte";
+  import Welcome from "#lib/components/messages/Welcome.svelte";
   import type { PageData } from "./$types";
   import { afterNavigate, beforeNavigate } from "$app/navigation";
 
@@ -15,11 +15,15 @@
   let loading = $state(false);
 
   // Set up navigation event listeners
-  beforeNavigate(() => {
+  beforeNavigate(({ shallow, type }) => {
+    if (shallow && type === 'goto') return;
+
     loading = true;
   });
 
-  afterNavigate(() => {
+  afterNavigate(({ shallow, type }) => {
+    if (shallow && type === 'goto') return;
+
     loading = false;
   });
 </script>
@@ -33,7 +37,12 @@
 
   <!-- Open Graph / Facebook -->
   <meta property="og:type" content="website" />
-  <meta property="og:title" content="Cartas a Bris - Inicio" />
+
+  <meta
+    property="og:title"
+    content="Cartas a Bris - Inicio"
+  />
+
   <meta
     property="og:description"
     content="Manda cartas personalizadas creadas para esa persona especial."
@@ -46,7 +55,12 @@
 
   <!-- Twitter -->
   <meta name="twitter:card" content="summary_large_image" />
-  <meta name="twitter:title" content="Cartas a Bris - Inicio" />
+
+  <meta
+    name="twitter:title"
+    content="Cartas a Bris - Inicio"
+  />
+
   <meta
     name="twitter:description"
     content="Manda cartas personalizadas creadas para esa persona especial."
@@ -57,7 +71,7 @@
   />
 </svelte:head>
 
-<Welcome {title}></Welcome>
+<Welcome title={title} />
 
 {#if loading}
   <!-- Render a loader while fetching data -->
@@ -66,8 +80,8 @@
   <div class="grid grid-cols-2 gap-4 pt-4 md:grid-cols-3 lg:grid-cols-5">
     {#each data.framesFinalized as frameFinalized}
       <FrameFinalized
-        {frameFinalized}
-        {baseUrl}
+        frameFinalized={frameFinalized}
+        baseUrl={baseUrl}
         isSingle={false}
         qrCode={null}
       />

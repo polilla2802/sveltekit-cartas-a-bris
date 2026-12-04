@@ -1,8 +1,8 @@
 import { error } from "@sveltejs/kit";
 import type { RequestHandler } from "./$types";
-import prisma from "$lib/prisma";
-import { ok, optionalString, rethrow } from "$lib/server/http";
-import { requireAdmin } from "$lib/server/permissions";
+import prisma from "#lib/prisma.ts";
+import { ok, optionalString, rethrow } from "#lib/server/http.ts";
+import { requireAdmin } from "#lib/server/permissions.ts";
 
 /** Público: todos los tipos con sus diseños públicos. */
 export const GET: RequestHandler = async () => {

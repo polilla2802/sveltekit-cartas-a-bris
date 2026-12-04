@@ -1,12 +1,12 @@
 import type { RequestHandler } from "./$types";
-import prisma from "$lib/prisma";
-import { ok, parseId, rethrow } from "$lib/server/http";
-import { deleteUnusedImages } from "$lib/server/storage";
+import prisma from "#lib/prisma.ts";
+import { ok, parseId, rethrow } from "#lib/server/http.ts";
+import { deleteUnusedImages } from "#lib/server/storage.ts";
 import {
   finalizedInclude,
   requireAdmin,
   visibleFinalizedWhere,
-} from "$lib/server/permissions";
+} from "#lib/server/permissions.ts";
 
 /** Cartas que usan un diseño, filtradas a las que puede ver quien pregunta. */
 export const GET: RequestHandler = async ({ params, locals }) => {

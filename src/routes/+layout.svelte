@@ -1,9 +1,9 @@
 <script lang="ts">
-  import { invalidateAll } from "$app/navigation";
-  import Footer from "$lib/components/navigation/Footer.svelte";
-  import Header from "$lib/components/navigation/Header.svelte";
-  import { authState, startAuthSession } from "$lib/firebase/session";
-  import "$lib/styles/app.css";
+  import { refreshAll } from "$app/navigation";
+  import Footer from "#lib/components/navigation/Footer.svelte";
+  import Header from "#lib/components/navigation/Header.svelte";
+  import { authState, startAuthSession } from "#lib/firebase/session.ts";
+  import "#lib/styles/app.css";
   import type { LayoutData } from "./$types";
 
   interface Props {
@@ -24,7 +24,7 @@
       const clientUid = $authState.user?.uid ?? null;
       if (clientUid !== data.sessionUid && clientUid !== lastSyncedUid) {
         lastSyncedUid = clientUid;
-        invalidateAll();
+        refreshAll();
       }
     }
   });

@@ -1,7 +1,7 @@
 import { error } from "@sveltejs/kit";
-import { Prisma } from "$lib/server/generated/prisma/client";
+import { Prisma } from "#lib/server/generated/prisma/client.ts";
 import type { RequestHandler } from "./$types";
-import prisma from "$lib/prisma";
+import prisma from "#lib/prisma.ts";
 import {
   ok,
   optionalString,
@@ -10,14 +10,14 @@ import {
   parseId,
   parseOptionalId,
   rethrow,
-} from "$lib/server/http";
+} from "#lib/server/http.ts";
 import {
   canSeeDesign,
   designInclude,
   requireOwner,
-} from "$lib/server/permissions";
-import { assertUserExists, resolveImageUpdate } from "$lib/server/frames";
-import { deleteUnusedImages, saveWithImage } from "$lib/server/storage";
+} from "#lib/server/permissions.ts";
+import { assertUserExists, resolveImageUpdate } from "#lib/server/frames.ts";
+import { deleteUnusedImages, saveWithImage } from "#lib/server/storage.ts";
 
 /** 200 si es público o del usuario; 403 si es privado de otro; 404 si no existe. */
 export const GET: RequestHandler = async ({ params, locals }) => {

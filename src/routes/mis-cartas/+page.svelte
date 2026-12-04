@@ -1,14 +1,14 @@
 <script lang="ts">
   import { page } from "$app/state";
-  import FrameFinalized from "$lib/components/frames/FrameFinalized.svelte";
-  import Welcome from "$lib/components/messages/Welcome.svelte";
-  import { apiFetch, readApiError } from "$lib/api";
-  import { authState } from "$lib/firebase/session";
-  import { getUserByUid } from "$utils/getUserByUid";
+  import FrameFinalized from "#lib/components/frames/FrameFinalized.svelte";
+  import Welcome from "#lib/components/messages/Welcome.svelte";
+  import { apiFetch, readApiError } from "#lib/api.ts";
+  import { authState } from "#lib/firebase/session.ts";
+  import { getUserByUid } from "#utils/getUserByUid.ts";
   import type {
     FramesFinalizedData,
     FrameFinalized as Item,
-  } from "$lib/types/frame";
+  } from "#lib/types/frame.ts";
 
   const title: string = "Mis Cartas";
   const baseUrl: string = page.url.origin;

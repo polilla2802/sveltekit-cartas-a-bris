@@ -1,5 +1,5 @@
 import { error } from "@sveltejs/kit";
-import prisma from "$lib/prisma";
+import prisma from "#lib/prisma.ts";
 import { canSeeDesign, type RegisteredUser } from "./permissions";
 import { getFile } from "./http";
 import { uploadImage, type ImageFolder, type ResolvedImage } from "./storage";

@@ -1,5 +1,5 @@
 import { error } from "@sveltejs/kit";
-import type { Prisma } from "$lib/server/generated/prisma/client";
+import type { Prisma } from "#lib/server/generated/prisma/client.ts";
 
 type SessionUser = App.SessionUser;
 export type RegisteredUser = SessionUser & { id: bigint };

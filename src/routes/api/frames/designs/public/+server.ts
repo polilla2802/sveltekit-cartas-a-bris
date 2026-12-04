@@ -1,7 +1,7 @@
 import type { RequestHandler } from "./$types";
-import prisma from "$lib/prisma";
-import { ok, rethrow } from "$lib/server/http";
-import { designInclude } from "$lib/server/permissions";
+import prisma from "#lib/prisma.ts";
+import { ok, rethrow } from "#lib/server/http.ts";
+import { designInclude } from "#lib/server/permissions.ts";
 
 export const GET: RequestHandler = async () => {
   try {

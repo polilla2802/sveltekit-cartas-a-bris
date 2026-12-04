@@ -1,12 +1,12 @@
 <script lang="ts">
   import { page } from "$app/state";
-  import { authState } from "$lib/firebase/session";
-  import { slideRightAnimation } from "$utils/slideRightAnimation";
+  import { authState } from "#lib/firebase/session.ts";
+  import { slideRightAnimation } from "#utils/slideRightAnimation.ts";
   import {
     takeMeToLogin,
     takeMeToLogout,
     takeMeToRegister,
-  } from "$utils/routing";
+  } from "#utils/routing.ts";
   import Icon from "@iconify/svelte";
 
   let isOpen: boolean = $state(page.url.pathname === "/" ? true : false);

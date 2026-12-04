@@ -2,9 +2,9 @@
   import { page } from "$app/state";
   import { afterNavigate, beforeNavigate } from "$app/navigation";
   import Icon from "@iconify/svelte";
-  import FrameFinalized from "$lib/components/frames/FrameFinalized.svelte";
-  import Welcome from "$lib/components/messages/Welcome.svelte";
-  import { authState } from "$lib/firebase/session";
+  import FrameFinalized from "#lib/components/frames/FrameFinalized.svelte";
+  import Welcome from "#lib/components/messages/Welcome.svelte";
+  import { authState } from "#lib/firebase/session.ts";
   import type { PageData } from "./$types";
 
   interface Props {
@@ -15,11 +15,15 @@
   const baseUrl: string = page.url.origin;
   let loading = $state(false);
 
-  beforeNavigate(() => {
+  beforeNavigate(({ shallow, type }) => {
+    if (shallow && type === 'goto') return;
+
     loading = true;
   });
 
-  afterNavigate(() => {
+  afterNavigate(({ shallow, type }) => {
+    if (shallow && type === 'goto') return;
+
     loading = false;
   });
 
@@ -40,7 +44,12 @@
 
   <!-- Open Graph / Facebook -->
   <meta property="og:type" content="website" />
-  <meta property="og:title" content={data.frameFinalized?.name ?? "Carta"} />
+
+  <meta
+    property="og:title"
+    content={data.frameFinalized?.name ?? "Carta"}
+  />
+
   <meta
     property="og:description"
     content="Una carta personalizada creada en Cartas a Bris."
@@ -50,7 +59,12 @@
 
   <!-- Twitter -->
   <meta name="twitter:card" content="summary_large_image" />
-  <meta name="twitter:title" content={data.frameFinalized?.name ?? "Carta"} />
+
+  <meta
+    name="twitter:title"
+    content={data.frameFinalized?.name ?? "Carta"}
+  />
+
   <meta
     name="twitter:description"
     content="Una carta personalizada creada en Cartas a Bris."
@@ -90,11 +104,11 @@
         loading="lazy"
       ></iframe>
     {/if}
-    <Welcome title={data.frameFinalized.name ?? "Carta"}></Welcome>
+    <Welcome title={data.frameFinalized.name ?? "Carta"} />
     <div class="frame-single-container">
       <FrameFinalized
         frameFinalized={data.frameFinalized}
-        {baseUrl}
+        baseUrl={baseUrl}
         isSingle={true}
         qrCode={data.qrCode}
       />

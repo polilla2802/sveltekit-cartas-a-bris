@@ -75,6 +75,10 @@ Todos los endpoints y sus permisos están en [DOCUMENTACION.md § 7](DOCUMENTACI
 
 **Postman:** importa los tres archivos de [postman/](postman/) (colección + entornos dev y prod). Con `firebaseApiKey`, `firebaseEmail` y `firebasePassword` rellenos en el entorno, el token se obtiene y renueva solo.
 
+## Asistentes de IA
+
+El repo incluye las [Agent Skills oficiales de Prisma](https://github.com/prisma/skills) (`.agents/skills/`, con enlaces en `.claude/skills/` y `.windsurf/skills/`): guías de Prisma 7 que leen asistentes como Claude Code o Windsurf al trabajar con la base de datos. No forman parte de la app. Ver [DOCUMENTACION.md § 12](DOCUMENTACION.md#12-asistentes-de-ia-agent-skills-de-prisma).
+
 ## Despliegue
 
 **Vercel**, con `@sveltejs/adapter-vercel` y runtime `nodejs22.x` (ver `vite.config.ts`). Cada push a `main` despliega producción. Las variables de entorno se configuran en _Settings → Environment Variables_ del proyecto en Vercel.

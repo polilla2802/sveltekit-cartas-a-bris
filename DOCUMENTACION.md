@@ -38,6 +38,10 @@ Importaciones internas con _subpath imports_ de Node (`imports` en package.json)
 ## 3. Estructura de carpetas
 
 ```
+├── .agents/skills/            # Agent Skills de Prisma para asistentes de IA (sección 12)
+├── .claude/skills/            # Enlaces simbólicos a .agents/skills (Claude Code)
+├── .windsurf/skills/          # Enlaces simbólicos a .agents/skills (Windsurf)
+├── skills-lock.json           # Versión instalada de cada skill (origen y hash)
 ├── prisma/
 │   ├── schema.prisma          # Modelo de datos (CockroachDB)
 │   ├── migrations/            # Historial de migraciones SQL
@@ -533,3 +537,56 @@ Flujo para cambiar el esquema:
 
 - Las URLs de descarga de Storage son públicas para quien las tenga: una carta privada es segura mientras nadie comparta la URL de la imagen.
 - `csrf.trustedOrigins: ["*"]` permite subir desde Postman sin cabecera `Origin` (equivale al antiguo `checkOrigin: false`). Es seguro porque las escrituras solo aceptan el header `Authorization` (ver el comentario en [vite.config.ts](vite.config.ts)).
+
+---
+
+## 12. Asistentes de IA: Agent Skills de Prisma
+
+El repositorio incluye las **Agent Skills oficiales de Prisma** ([github.com/prisma/skills](https://github.com/prisma/skills)), instaladas con el CLI `skills`:
+
+```bash
+npx skills add prisma/skills
+```
+
+### Qué son y para qué sirven
+
+Una _skill_ es una carpeta con un `SKILL.md` (nombre, descripción y guía) y documentos de referencia. No es código de la app: **no se ejecuta, no entra en el build ni en Vercel**. La leen los asistentes de programación con IA (Claude Code, Windsurf, Cursor…) cuando la tarea tiene que ver con Prisma. Así trabajan con la documentación de Prisma 7 al día, y no con lo que recuerdan de versiones anteriores (Prisma 7 cambió mucho: `prisma.config.ts`, generador `prisma-client`, driver adapters, ESM).
+
+Cada asistente carga solo la descripción de cada skill. Lee el contenido completo cuando la tarea lo pide (por ejemplo, al escribir una consulta con `findMany` o al crear una migración).
+
+### Archivos
+
+| Ruta                | Qué es                                                                                                           |
+| ------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| `.agents/skills/`   | Las skills (los archivos reales)                                                                                 |
+| `.claude/skills/`   | Enlaces simbólicos a `.agents/skills/` para Claude Code                                                          |
+| `.windsurf/skills/` | Enlaces simbólicos a `.agents/skills/` para Windsurf                                                             |
+| `skills-lock.json`  | Origen (`prisma/skills` en GitHub) y hash de cada skill instalada, para saber qué versión hay y detectar cambios |
+
+Son enlaces simbólicos: en Windows hace falta `git config core.symlinks true` (y permisos para crear enlaces) para que funcionen al clonar.
+
+### Cuáles aplican a este proyecto
+
+| Skill                                             | ¿Sirve aquí?                                                                                                      |
+| ------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `prisma-cli`                                      | **Sí.** Comandos de Prisma 7: `generate`, `migrate deploy`, `migrate diff`, `migrate status`, `db pull`, `studio` |
+| `prisma-client-api`                               | **Sí.** Consultas: filtros, relaciones, `omit`, transacciones, consultas SQL directas                             |
+| `prisma-orm-setup`                                | **Sí**, su referencia de CockroachDB con Prisma 7. Ignorar lo que recomienda para apps nuevas (Prisma 8)          |
+| `prisma-upgrade-v7`                               | Ya aplicada (el proyecto pasó a Prisma 7). Útil como referencia de los cambios                                    |
+| `prisma-driver-adapter-implementation`            | No: es para programar un adaptador nuevo. Aquí se usa el oficial `@prisma/adapter-pg`                             |
+| `prisma-postgres-setup`, `prisma-postgres`        | No: son para Prisma Postgres (base de datos alojada por Prisma). Aquí se usa CockroachDB                          |
+| `prisma-postgres-upgrade`, `prisma-compute`       | No: pasar a Prisma 8 o desplegar en Prisma Compute. El proyecto sigue en Prisma 7 y en Vercel                     |
+| `prisma-mongodb-upgrade`, `prisma-database-setup` | No: MongoDB y un nombre antiguo de `prisma-orm-setup`                                                             |
+
+**Decisión del proyecto:** Prisma 7 + CockroachDB + Vercel. Si un asistente propone pasar a Prisma 8, a Prisma Postgres o a Prisma Compute siguiendo estas skills, no es un requisito: es lo que esas skills recomiendan por defecto.
+
+### Seguridad
+
+- `prisma-cli` explica la protección de Prisma 7.9+ ante asistentes de IA: `prisma migrate reset` y `prisma db push --force-reset` o `--accept-data-loss` se bloquean si los ejecuta un agente, hasta que la persona da su consentimiento explícito. Aquí eso importa: `prisma:reset:prod` **borra la BD de producción**.
+- Las skills son instrucciones que los asistentes siguen. Antes de añadir o actualizar skills de otro origen, revisa su contenido como revisarías una dependencia.
+- No contienen secretos ni datos del proyecto.
+
+### Actualizar o quitar
+
+- **Actualizar:** `npx skills add prisma/skills` otra vez. Revisa el diff (`git diff .agents skills-lock.json`) antes de hacer commit.
+- **Quitar:** borrar sus carpetas de `.agents/skills/`, `.claude/skills/` y `.windsurf/skills/`, y su entrada de `skills-lock.json`.

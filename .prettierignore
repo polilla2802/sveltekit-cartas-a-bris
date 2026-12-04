@@ -1,0 +1,6 @@
+# Agent Skills de terceros (las instala `npx skills add`): no se formatean, para no cambiar
+# su contenido respecto al hash de skills-lock.json.
+.agents/
+.claude/skills/
+.windsurf/skills/
+skills-lock.json

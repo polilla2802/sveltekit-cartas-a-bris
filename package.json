@@ -61,5 +61,11 @@
     "#lib": "./src/lib/index.js",
     "#lib/*": "./src/lib/*",
     "#utils/*": "./src/utils/*"
+  },
+  "overrides": {
+    "effect": "^3.22.6",
+    "@firebase/firestore": {
+      "@grpc/grpc-js": "^1.14.7"
+    }
   }
 }

@@ -6,21 +6,28 @@
   import "$lib/styles/app.css";
   import type { LayoutData } from "./$types";
 
-  export let data: LayoutData;
+  interface Props {
+    data: LayoutData;
+    children?: import("svelte").Snippet;
+  }
+
+  let { data, children }: Props = $props();
 
   startAuthSession();
 
   // Si el usuario del navegador no coincide con el que vio el servidor (token caducado, login o logout),
   // la cookie ya está actualizada: se vuelven a ejecutar los `load` para que el SSR use la sesión correcta.
   // Se intenta una sola vez por usuario para evitar bucles si el servidor rechazara el token.
-  let lastSyncedUid: string | null | undefined = undefined;
-  $: if ($authState.ready) {
-    const clientUid = $authState.user?.uid ?? null;
-    if (clientUid !== data.sessionUid && clientUid !== lastSyncedUid) {
-      lastSyncedUid = clientUid;
-      invalidateAll();
+  let lastSyncedUid: string | null | undefined = undefined; // solo control, no se pinta
+  $effect(() => {
+    if ($authState.ready) {
+      const clientUid = $authState.user?.uid ?? null;
+      if (clientUid !== data.sessionUid && clientUid !== lastSyncedUid) {
+        lastSyncedUid = clientUid;
+        invalidateAll();
+      }
     }
-  }
+  });
 </script>
 
 <div class="layout">
@@ -29,7 +36,7 @@
     class="container mx-auto px-4 py-4 flex-1 mt-2 md:mt-4 lg:mt-10 mb-20 flex-container"
   >
     <div class="slot-content h-full">
-      <slot />
+      {@render children?.()}
     </div>
   </section>
   <Footer />

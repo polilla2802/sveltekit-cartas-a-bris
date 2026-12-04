@@ -9,15 +9,15 @@
 
   const title: string = "Registrate";
 
-  let userName: string = "";
-  let name: string = "";
-  let phoneNumber: string = "";
-  let email: string = "";
-  let password: string = "";
-  let gender: string = "";
-  let age: number | null = null;
-  let error: string | undefined;
-  let registering = false;
+  let userName: string = $state("");
+  let name: string = $state("");
+  let phoneNumber: string = $state("");
+  let email: string = $state("");
+  let password: string = $state("");
+  let gender: string = $state("");
+  let age: number | null = $state(null);
+  let error: string | undefined = $state();
+  let registering = $state(false);
 
   const registerUserWithMail = async () => {
     registering = true;
@@ -40,7 +40,8 @@
 
     try {
       const userCredential = await signInWithGoogle();
-      const isNewUser = getAdditionalUserInfo(userCredential)?.isNewUser ?? false;
+      const isNewUser =
+        getAdditionalUserInfo(userCredential)?.isNewUser ?? false;
       await ensureAppUser(userCredential.user, isNewUser);
       await goto("/");
     } catch (e) {
@@ -55,7 +56,12 @@
 {#if registering}
   <p>Registrando...</p>
 {:else}
-  <form on:submit|preventDefault={registerUserWithMail}>
+  <form
+    onsubmit={(event) => {
+      event.preventDefault();
+      registerUserWithMail();
+    }}
+  >
     <label>
       Usuario: <span class="text-red-500">*</span>
       <input type="text" bind:value={userName} required />
@@ -92,7 +98,12 @@
     <button class="form-btn" type="submit">Registrate con Email</button>
   </form>
   {#if !$authState.user}
-    <form on:submit|preventDefault={registerUserWithGoogle}>
+    <form
+      onsubmit={(event) => {
+        event.preventDefault();
+        registerUserWithGoogle();
+      }}
+    >
       <button class="form-btn google-btn flex gap-2" type="submit"
         >Registrate con Google <div class="icon-container">
           <Icon icon="flat-color-icons:google" width="25" height="25" />

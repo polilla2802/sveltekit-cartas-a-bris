@@ -1,5 +1,9 @@
 <script lang="ts">
-  export let title: string = "Cartas a Bris";
+  interface Props {
+    title?: string;
+  }
+
+  let { title = "Cartas a Bris" }: Props = $props();
 </script>
 
 <section class="page-title">

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { page } from "$app/stores";
+  import { page } from "$app/state";
   import { afterNavigate, beforeNavigate } from "$app/navigation";
   import Icon from "@iconify/svelte";
   import FrameFinalized from "$lib/components/frames/FrameFinalized.svelte";
@@ -7,9 +7,13 @@
   import { authState } from "$lib/firebase/session";
   import type { PageData } from "./$types";
 
-  export let data: PageData;
-  const baseUrl: string = $page.url.origin;
-  let loading = false;
+  interface Props {
+    data: PageData;
+  }
+
+  let { data }: Props = $props();
+  const baseUrl: string = page.url.origin;
+  let loading = $state(false);
 
   beforeNavigate(() => {
     loading = true;
@@ -21,9 +25,10 @@
 
   // El servidor decide el acceso. Si lo negó pero el navegador tiene otra sesión (p. ej. token caducado),
   // el layout está recargando los datos: se muestra "Cargando" en vez del aviso hasta que termine.
-  $: syncing =
+  let syncing = $derived(
     data.forbidden &&
-    (!$authState.ready || ($authState.user?.uid ?? null) !== data.sessionUid);
+      (!$authState.ready || ($authState.user?.uid ?? null) !== data.sessionUid),
+  );
 </script>
 
 <svelte:head>
@@ -41,7 +46,7 @@
     content="Una carta personalizada creada en Cartas a Bris."
   />
   <meta property="og:image" content={data.qrCode} />
-  <meta property="og:url" content={$page.url.href} />
+  <meta property="og:url" content={page.url.href} />
 
   <!-- Twitter -->
   <meta name="twitter:card" content="summary_large_image" />

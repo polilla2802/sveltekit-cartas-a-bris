@@ -9,10 +9,10 @@
 
   const title: string = "Login";
 
-  let email = "";
-  let password = "";
-  let error: string | undefined;
-  let logging = false;
+  let email = $state("");
+  let password = $state("");
+  let error: string | undefined = $state();
+  let logging = $state(false);
 
   const loginUserWithMail = async () => {
     logging = true;
@@ -33,7 +33,8 @@
 
     try {
       const userCredential = await signInWithGoogle();
-      const isNewUser = getAdditionalUserInfo(userCredential)?.isNewUser ?? false;
+      const isNewUser =
+        getAdditionalUserInfo(userCredential)?.isNewUser ?? false;
       // Registra el perfil en la BD si aún no existe (usuario nuevo o registro anterior fallido).
       await ensureAppUser(userCredential.user, isNewUser);
       await goto("/");
@@ -52,7 +53,12 @@
   {#if logging}
     <p>Iniciando Sesión...</p>
   {:else}
-    <form on:submit|preventDefault={loginUserWithMail}>
+    <form
+      onsubmit={(event) => {
+        event.preventDefault();
+        loginUserWithMail();
+      }}
+    >
       <label>
         Email:
         <input type="email" bind:value={email} required />
@@ -63,7 +69,12 @@
       </label>
       <button class="form-btn" type="submit">Login con Email</button>
     </form>
-    <form on:submit|preventDefault={loginUserWithGoogle}>
+    <form
+      onsubmit={(event) => {
+        event.preventDefault();
+        loginUserWithGoogle();
+      }}
+    >
       <button class="form-btn google-btn flex gap-2" type="submit"
         >Login con Google <div class="icon-container">
           <Icon icon="flat-color-icons:google" width="25" height="25" />

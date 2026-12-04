@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { page } from "$app/stores";
+  import { page } from "$app/state";
   import { authState } from "$lib/firebase/session";
   import MobileMenu from "./MobileMenu.svelte";
   import {
@@ -8,8 +8,8 @@
     takeMeToRegister,
   } from "$utils/routing";
 
-  $: loading = !$authState.ready;
-  $: currentUser = $authState.user;
+  let loading = $derived(!$authState.ready);
+  let currentUser = $derived($authState.user);
 </script>
 
 {#if loading}
@@ -32,33 +32,33 @@
       <div class="left hidden md:block">
         <div class="left-container flex flex-col md:flex-row">
           <a
-            class:active={$page.url.pathname === "/"}
+            class:active={page.url.pathname === "/"}
             class="smooth-underline"
             href="/">Cartas</a
           >
           <a
-            class:active={$page.url.pathname === "/dise%C3%B1os"}
+            class:active={page.url.pathname === "/dise%C3%B1os"}
             class="smooth-underline"
             href="/diseños">Diseños</a
           >
           {#if currentUser != null}
             <a
-              class:active={$page.url.pathname === "/cartas-nuevas"}
+              class:active={page.url.pathname === "/cartas-nuevas"}
               class="smooth-underline"
               href="/cartas-nuevas">Cartas Nuevas</a
             >
             <a
-              class:active={$page.url.pathname === "/cartas-para-mi"}
+              class:active={page.url.pathname === "/cartas-para-mi"}
               class="smooth-underline"
               href="/cartas-para-mi">Cartas para mi</a
             >
             <a
-              class:active={$page.url.pathname === "/mis-cartas"}
+              class:active={page.url.pathname === "/mis-cartas"}
               class="smooth-underline"
               href="/mis-cartas">Mis Cartas</a
             >
             <a
-              class:active={$page.url.pathname === "/mis-dise%C3%B1os"}
+              class:active={page.url.pathname === "/mis-dise%C3%B1os"}
               class="smooth-underline"
               href="/mis-diseños">Mis Diseños</a
             >
@@ -69,13 +69,12 @@
       {#if currentUser}
         <div class="right flex flex-col">
           <p>{currentUser.email}</p>
-          <button class="logged" on:click={takeMeToLogout}>Cerrar Sesión</button
-          >
+          <button class="logged" onclick={takeMeToLogout}>Cerrar Sesión</button>
         </div>
       {:else}
         <div class="right block">
-          <button on:click={takeMeToLogin}>Login</button>
-          <button on:click={takeMeToRegister}>Registrate</button>
+          <button onclick={takeMeToLogin}>Login</button>
+          <button onclick={takeMeToRegister}>Registrate</button>
         </div>
       {/if}
     </nav>

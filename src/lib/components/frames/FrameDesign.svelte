@@ -2,10 +2,14 @@
   import type { FrameDesign } from "$lib/types/frame";
   import { formatToEST } from "$utils/getESTTime";
   import { isNew } from "$utils/isNew";
-  export let frameDesign: FrameDesign;
-  export let baseUrl: string;
-  export let isSingle: boolean = false;
-  export let qrCode: string | null;
+  interface Props {
+    frameDesign: FrameDesign;
+    baseUrl: string;
+    isSingle?: boolean;
+    qrCode: string | null;
+  }
+
+  let { frameDesign, baseUrl, isSingle = false, qrCode }: Props = $props();
 
   let audio: HTMLAudioElement;
 
@@ -47,7 +51,7 @@
   {:else}
     <a
       class="relative flex flex-col justify-end letter"
-      on:click={playSound}
+      onclick={playSound}
       href={baseUrl + "/diseños/" + frameDesign.id}
     >
       {#if isNew(frameDesign.createdAt)}

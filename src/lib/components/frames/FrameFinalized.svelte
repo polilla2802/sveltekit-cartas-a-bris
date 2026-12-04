@@ -2,10 +2,14 @@
   import type { FrameFinalized } from "$lib/types/frame";
   import { formatToEST } from "$utils/getESTTime";
   import { isNew } from "$utils/isNew";
-  export let frameFinalized: FrameFinalized;
-  export let baseUrl: string;
-  export let isSingle: boolean = false;
-  export let qrCode: string | null;
+  interface Props {
+    frameFinalized: FrameFinalized;
+    baseUrl: string;
+    isSingle?: boolean;
+    qrCode: string | null;
+  }
+
+  let { frameFinalized, baseUrl, isSingle = false, qrCode }: Props = $props();
 
   let audio: HTMLAudioElement;
 
@@ -47,7 +51,7 @@
   {:else}
     <a
       class="relative flex flex-col justify-end letter"
-      on:click={playSound}
+      onclick={playSound}
       href={baseUrl + "/finalizado/" + frameFinalized.id}
     >
       {#if isNew(frameFinalized.createdAt)}

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { page } from "$app/stores";
+  import { page } from "$app/state";
   import { authState } from "$lib/firebase/session";
   import { slideRightAnimation } from "$utils/slideRightAnimation";
   import {
@@ -9,7 +9,7 @@
   } from "$utils/routing";
   import Icon from "@iconify/svelte";
 
-  let isOpen: boolean = $page.url.pathname === "/" ? true : false;
+  let isOpen: boolean = $state(page.url.pathname === "/" ? true : false);
   let audio: HTMLAudioElement;
 
   function toggleMenu() {
@@ -36,11 +36,11 @@
     }
   }
 
-  $: currentUser = $authState.user;
+  let currentUser = $derived($authState.user);
 </script>
 
 <section class="md:hidden">
-  <button class="menu-toggle text-white" on:click={toggleMenu}>
+  <button class="menu-toggle text-white" onclick={toggleMenu}>
     {#if !isOpen}
       <div class="icon-container">
         <Icon
@@ -71,7 +71,7 @@
           <a
             class="center flex flex-col items-center"
             href="/"
-            on:click={toggleMenu}
+            onclick={toggleMenu}
           >
             <img
               src="/logos/cartas-logo-golden.png"
@@ -83,53 +83,59 @@
         </div>
         <div class="flex flex-col">
           <a
-            class:active={$page.url.pathname === "/"}
+            class:active={page.url.pathname === "/"}
             class="smooth-underline"
             href="/"
-            on:click={toggleMenu}>Cartas</a
+            onclick={toggleMenu}>Cartas</a
           >
           <a
-            class:active={$page.url.pathname === "/dise%C3%B1os"}
+            class:active={page.url.pathname === "/dise%C3%B1os"}
             class="smooth-underline"
             href="/diseños"
-            on:click={toggleMenu}>Diseños</a
+            onclick={toggleMenu}>Diseños</a
           >
           {#if currentUser != null}
             <a
-              class:active={$page.url.pathname === "/cartas-nuevas"}
+              class:active={page.url.pathname === "/cartas-nuevas"}
               class="smooth-underline"
               href="/cartas-nuevas"
-              on:click={toggleMenu}>Cartas Nuevas</a
+              onclick={toggleMenu}>Cartas Nuevas</a
             >
             <a
-              class:active={$page.url.pathname === "/cartas-para-mi"}
+              class:active={page.url.pathname === "/cartas-para-mi"}
               class="smooth-underline"
               href="/cartas-para-mi"
-              on:click={toggleMenu}>Cartas para mi</a
+              onclick={toggleMenu}>Cartas para mi</a
             >
             <a
-              class:active={$page.url.pathname === "/mis-cartas"}
+              class:active={page.url.pathname === "/mis-cartas"}
               class="smooth-underline"
               href="/mis-cartas"
-              on:click={toggleMenu}>Mis Cartas</a
+              onclick={toggleMenu}>Mis Cartas</a
             >
             <a
-              class:active={$page.url.pathname === "/mis-dise%C3%B1os"}
+              class:active={page.url.pathname === "/mis-dise%C3%B1os"}
               class="smooth-underline"
               href="/mis-diseños"
-              on:click={toggleMenu}>Mis Diseños</a
+              onclick={toggleMenu}>Mis Diseños</a
             >
             <div class="right flex flex-col xl:block">
               <p>{currentUser.email}</p>
-              <button on:click={takeMeToLogout}>Cerrar Sesión</button>
+              <button onclick={takeMeToLogout}>Cerrar Sesión</button>
             </div>
           {:else}
             <div class="right flex flex-col xl:block">
-              <button on:click={takeMeToLogin} on:click={toggleMenu}
-                >Login</button
+              <button
+                onclick={() => {
+                  takeMeToLogin();
+                  toggleMenu();
+                }}>Login</button
               >
-              <button on:click={takeMeToRegister} on:click={toggleMenu}
-                >Registrate</button
+              <button
+                onclick={() => {
+                  takeMeToRegister();
+                  toggleMenu();
+                }}>Registrate</button
               >
             </div>
           {/if}

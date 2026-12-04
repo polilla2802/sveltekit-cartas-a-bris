@@ -1,14 +1,18 @@
 <script lang="ts">
-  import { page } from "$app/stores"; // Import the page store from SvelteKit
+  import { page } from "$app/state";
   import FrameDesign from "$lib/components/frames/FrameDesign.svelte";
   import Welcome from "$lib/components/messages/Welcome.svelte";
   import type { PageData } from "./$types";
   import { afterNavigate, beforeNavigate } from "$app/navigation";
 
-  export let data: PageData;
-  const baseUrl: string = $page.url.origin;
+  interface Props {
+    data: PageData;
+  }
+
+  let { data }: Props = $props();
+  const baseUrl: string = page.url.origin;
   const title: string = "Diseños";
-  let loading = false;
+  let loading = $state(false);
 
   // Set up navigation event listeners
   beforeNavigate(() => {
@@ -18,7 +22,6 @@
   afterNavigate(() => {
     loading = false;
   });
-
 </script>
 
 <Welcome {title}></Welcome>

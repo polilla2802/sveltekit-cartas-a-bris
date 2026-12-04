@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { page } from "$app/stores";
+  import { page } from "$app/state";
   import FrameDesign from "$lib/components/frames/FrameDesign.svelte";
   import Welcome from "$lib/components/messages/Welcome.svelte";
   import { apiFetch, readApiError } from "$lib/api";
@@ -8,11 +8,11 @@
   import type { FrameDesignsData, FrameDesign as Item } from "$lib/types/frame";
 
   const title: string = "Mis Diseños";
-  const baseUrl: string = $page.url.origin;
-  let sortedDesigns: Item[] = [];
-  let loading: boolean = true;
-  let error: string | undefined;
-  let loadedFor: string | null | undefined = undefined;
+  const baseUrl: string = page.url.origin;
+  let sortedDesigns: Item[] = $state([]);
+  let loading: boolean = $state(true);
+  let error: string | undefined = $state();
+  let loadedFor: string | null | undefined = undefined; // solo control, no se pinta
 
   async function load(uid: string) {
     loading = true;
@@ -20,7 +20,8 @@
 
     try {
       const user = await getUserByUid(uid);
-      if (!user) throw new Error("Tu cuenta no está registrada en Cartas a Bris");
+      if (!user)
+        throw new Error("Tu cuenta no está registrada en Cartas a Bris");
 
       const response = await apiFetch(`/api/users/designs/${user.id}`);
       if (!response.ok) throw new Error(await readApiError(response));
@@ -35,18 +36,20 @@
   }
 
   // Carga cuando Firebase confirma la sesión (y vuelve a cargar si cambia el usuario).
-  $: if ($authState.ready) {
-    const uid = $authState.user?.uid ?? null;
-    if (uid !== loadedFor) {
-      loadedFor = uid;
-      if (uid) {
-        load(uid);
-      } else {
-        sortedDesigns = [];
-        loading = false;
+  $effect(() => {
+    if ($authState.ready) {
+      const uid = $authState.user?.uid ?? null;
+      if (uid !== loadedFor) {
+        loadedFor = uid;
+        if (uid) {
+          load(uid);
+        } else {
+          sortedDesigns = [];
+          loading = false;
+        }
       }
     }
-  }
+  });
 </script>
 
 <Welcome {title}></Welcome>

@@ -113,6 +113,26 @@ export function canSeeFinalized(
   );
 }
 
+/**
+ * Filtros de búsqueda de diseños desde la URL: `q` (en el nombre o en el tipo, sin distinguir
+ * mayúsculas) y `typeId`. Se combinan con visibleDesignWhere mediante AND.
+ */
+export function designSearchWhere(url: URL): Prisma.frame_designsWhereInput {
+  const q = url.searchParams.get("q")?.trim().slice(0, 100);
+  const typeId = url.searchParams.get("typeId");
+  const filters: Prisma.frame_designsWhereInput[] = [];
+  if (q) {
+    filters.push({
+      OR: [
+        { name: { contains: q, mode: "insensitive" } },
+        { frame_types: { type: { contains: q, mode: "insensitive" } } },
+      ],
+    });
+  }
+  if (typeId && /^\d+$/.test(typeId)) filters.push({ typeId: BigInt(typeId) });
+  return { AND: filters };
+}
+
 /** Puede ver el diseño si es público, si trae el token del enlace secreto, o si es su autor o un admin. */
 export function canSeeDesign(
   user: SessionUser | null,

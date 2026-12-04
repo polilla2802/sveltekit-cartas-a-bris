@@ -1,8 +1,7 @@
-// src/lib/firebase.ts
+// Firebase en el navegador: solo Auth. Las imágenes las sube el servidor con el Admin SDK.
 import { initializeApp, type FirebaseApp } from "firebase/app";
 import { getAuth } from "firebase/auth";
 import firebaseConfig from "./firebaseConfig";
-import { getStorage } from "firebase/storage";
 
 let firebaseApp: FirebaseApp | undefined;
 
@@ -13,9 +12,5 @@ export const getApp = () => {
   return firebaseApp;
 };
 
-// Initialize Firebase services as needed
 export const auth = getAuth(getApp());
 export const app = firebaseApp;
-
-const storage = getStorage(firebaseApp);
-export { storage };

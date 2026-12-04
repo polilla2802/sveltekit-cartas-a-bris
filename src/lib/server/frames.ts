@@ -2,7 +2,7 @@ import { error } from "@sveltejs/kit";
 import prisma from "$lib/prisma";
 import { canSeeDesign, type RegisteredUser } from "./permissions";
 import { getFile } from "./http";
-import { uploadImage, type ImageFolder } from "./storage";
+import { uploadImage, type ImageFolder, type ResolvedImage } from "./storage";
 
 /**
  * Autor de un registro nuevo: siempre el usuario de la sesión.
@@ -66,15 +66,16 @@ export function parseImageUrl(value: FormDataEntryValue | null): string | undefi
   return text;
 }
 
-/** Nueva URL de la imagen en un PUT: un archivo nuevo o una URL, nunca las dos cosas. */
+/** Nueva imagen en un PUT: un archivo nuevo o una URL, nunca las dos cosas. undefined si no cambia. */
 export async function resolveImageUpdate(
   data: FormData,
   folder: ImageFolder
-): Promise<string | undefined> {
+): Promise<ResolvedImage | undefined> {
   const file = getFile(data.get("file"));
   const url = parseImageUrl(data.get("url"));
 
   if (file && url) throw error(400, "Envía file o url, no los dos");
-  if (file) return uploadImage(folder, file);
-  return url;
+  if (file) return { url: await uploadImage(folder, file), uploaded: true };
+  if (url) return { url, uploaded: false };
+  return undefined;
 }

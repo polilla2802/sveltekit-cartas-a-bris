@@ -12,7 +12,7 @@ import {
 } from "$lib/server/http";
 import { designInclude, requireUser, visibleDesignWhere } from "$lib/server/permissions";
 import { resolveCreator } from "$lib/server/frames";
-import { uploadImage } from "$lib/server/storage";
+import { saveWithImage, uploadImage } from "$lib/server/storage";
 
 /** Diseños visibles para quien pregunta: públicos + los suyos (todos si es admin). */
 export const GET: RequestHandler = async ({ locals }) => {
@@ -51,17 +51,20 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 
     const url = await uploadImage("frame_designs", file);
 
-    const frameDesign = await prisma.frame_designs.create({
-      data: {
-        url,
-        name: optionalString(data.get("name")),
-        typeId,
-        createdBy,
-        isPublic,
-        createdAt: parseCreatedAt(data.get("createdAt")),
-      },
-      include: designInclude,
-    });
+    // Si falla el guardado, se borra la imagen recién subida.
+    const frameDesign = await saveWithImage({ url, uploaded: true }, () =>
+      prisma.frame_designs.create({
+        data: {
+          url,
+          name: optionalString(data.get("name")),
+          typeId,
+          createdBy,
+          isPublic,
+          createdAt: parseCreatedAt(data.get("createdAt")),
+        },
+        include: designInclude,
+      })
+    );
 
     return ok({ frameDesign, message: "Diseño creado", url });
   } catch (err) {

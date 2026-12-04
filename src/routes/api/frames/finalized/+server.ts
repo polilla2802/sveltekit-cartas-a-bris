@@ -17,7 +17,7 @@ import {
   parseSpotifyTrackId,
   resolveCreator,
 } from "$lib/server/frames";
-import { uploadImage } from "$lib/server/storage";
+import { saveWithImage, uploadImage } from "$lib/server/storage";
 
 /** Cartas visibles para quien pregunta: públicas + creadas o recibidas por él (todas si es admin). */
 export const GET: RequestHandler = async ({ locals }) => {
@@ -63,19 +63,22 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 
     const url = await uploadImage("frames_finalized", file);
 
-    const frameFinalized = await prisma.frames_finalized.create({
-      data: {
-        url,
-        name,
-        trackId,
-        designId,
-        createdBy,
-        createdFor,
-        isPublic,
-        createdAt: parseCreatedAt(data.get("createdAt")),
-      },
-      include: finalizedInclude,
-    });
+    // Si falla el guardado, se borra la imagen recién subida.
+    const frameFinalized = await saveWithImage({ url, uploaded: true }, () =>
+      prisma.frames_finalized.create({
+        data: {
+          url,
+          name,
+          trackId,
+          designId,
+          createdBy,
+          createdFor,
+          isPublic,
+          createdAt: parseCreatedAt(data.get("createdAt")),
+        },
+        include: finalizedInclude,
+      })
+    );
 
     return ok({ frameFinalized, message: "Carta creada", url });
   } catch (err) {

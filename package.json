@@ -22,7 +22,11 @@
 		"prisma:seed:dev": "dotenv -e .env.development -- tsx prisma/seed.ts",
 		"prisma:seed:prod": "dotenv -e .env.production -- tsx prisma/seed.ts",
 		"token:dev": "dotenv -e .env.development -- node scripts/get-id-token.mjs",
-		"token:prod": "dotenv -e .env.production -- node scripts/get-id-token.mjs"
+		"token:prod": "dotenv -e .env.production -- node scripts/get-id-token.mjs",
+		"storage:clean:dev": "dotenv -e .env.development -- node scripts/storage-cleanup.mjs",
+		"storage:clean:prod": "dotenv -e .env.production -- node scripts/storage-cleanup.mjs",
+		"storage:clean:dev": "dotenv -e .env.development -- node scripts/storage-cleanup.mjs",
+		"storage:clean:prod": "dotenv -e .env.production -- node scripts/storage-cleanup.mjs"
 	},
 	"devDependencies": {
 		"@iconify/svelte": "^4.0.2",

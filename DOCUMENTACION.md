@@ -42,7 +42,8 @@ Alias configurados en `svelte.config.js`: `$lib` → `src/lib` y `$utils` → `s
 │   ├── migrations/            # Historial de migraciones SQL
 │   └── seed.ts                # Seeder: carga los JSON de src/lib/seeders
 ├── scripts/
-│   └── get-id-token.mjs       # Obtiene un ID token de Firebase para Postman/curl
+│   ├── get-id-token.mjs       # Obtiene un ID token de Firebase para Postman/curl
+│   └── storage-cleanup.mjs    # Lista (y borra) imágenes huérfanas de Storage
 ├── src/
 │   ├── app.html               # Plantilla HTML (favicons, <title>)
 │   ├── app.d.ts               # Tipos globales: App.Locals.user (App.SessionUser)
@@ -65,7 +66,7 @@ Alias configurados en `svelte.config.js`: `$lib` → `src/lib` y `$utils` → `s
 │   │   │   ├── http.ts        #   respuesta JSON, parseo y validación, errores
 │   │   │   ├── frames.ts      #   validaciones de cartas y diseños (diseño usable, Spotify…)
 │   │   │   ├── users.ts       #   validación del perfil y nombres de usuario únicos
-│   │   │   └── storage.ts     #   subida de imágenes
+│   │   │   └── storage.ts     #   subida y borrado de imágenes
 │   │   ├── prisma.ts          # Instancia única de PrismaClient
 │   │   ├── seeders/*.json     # Datos de ejemplo para el seed
 │   │   ├── styles/app.css     # Tailwind + @font-face + estilos globales
@@ -317,7 +318,9 @@ Leyenda de acceso: 🌐 público · 👤 con sesión · 🔒 dueño (autor o el 
 - El UUID evita que dos archivos con el mismo nombre se sobrescriban.
 - El Admin SDK no pasa por [storage.rules](storage.rules), que siguen bloqueando todo acceso directo desde el navegador. Las URLs con token funcionan igual.
 - En un PUT también se puede cambiar la imagen sin subir archivo, enviando `url` con un enlace a una imagen ya alojada. Debe ser `https://` (otro esquema, como `javascript:`, se rechaza con `400`) y tener como máximo 255 caracteres. No se puede enviar `file` y `url` a la vez.
-- Al reemplazar o borrar una carta o un diseño, la imagen anterior **se queda en Storage**: no se borra.
+- **Borrado de imágenes viejas.** Al cambiar la imagen de una carta o un diseño, o al borrarlos (también en los borrados masivos por usuario, por diseño o por tipo), el servidor borra el archivo anterior de Storage. Solo lo hace si el archivo es de nuestro bucket y ningún otro registro usa esa imagen (se compara la URL sin el token). Primero se guarda el cambio en la BD y después se borra el archivo; si el borrado falla, queda en el log y la petición no falla.
+- Si la imagen se sube pero falla el guardado en la BD, se borra el archivo recién subido (`saveWithImage`).
+- **Huérfanas.** `npm run storage:clean:dev` (o `:prod`) compara el bucket con la BD y lista los archivos de `frame_designs/` y `frames_finalized/` que no usa nadie, los registros cuya imagen ya no existe y los que apuntan a otra web. Solo borra con `-- --delete` (pide escribir el id del proyecto para confirmar, o `--yes`), y nunca toca archivos de menos de 24 h (`--min-age-hours=N`), que podrían ser subidas en curso. Los buckets tienen la papelera (soft delete) de Google Cloud activada: un archivo borrado se puede recuperar durante 7 días.
 
 ### 7.3 Spotify
 
@@ -400,6 +403,7 @@ npm run check        # svelte-check (tipos)
 npm run format       # prettier --write
 npm run token:dev -- tu@email.com            # ID token para Postman (token:prod para producción)
 npm run token:dev -- --google tu@gmail.com   # ídem para cuentas de Google
+npm run storage:clean:dev                    # lista imágenes huérfanas de Storage (-- --delete para borrarlas)
 ```
 
 Prisma (cada script elige el `.env` con `dotenv-cli`):
@@ -459,6 +463,5 @@ Flujo típico para cambiar el esquema:
 
 ### Pendiente o a tener en cuenta
 
-- Las imágenes antiguas no se borran de Storage al reemplazar o borrar una carta o un diseño.
 - Las URLs de descarga de Storage son públicas para quien las tenga: una carta privada es segura mientras nadie comparta la URL de la imagen.
 - `csrf.checkOrigin` sigue desactivado para poder subir desde Postman sin cabecera `Origin`. Es seguro porque las escrituras solo aceptan el header `Authorization` (ver el comentario en [svelte.config.js](svelte.config.js)).

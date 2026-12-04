@@ -1,6 +1,7 @@
 import type { RequestHandler } from "./$types";
 import prisma from "$lib/prisma";
 import { ok, parseId, rethrow } from "$lib/server/http";
+import { deleteUnusedImages } from "$lib/server/storage";
 import { finalizedInclude, requireAdmin, visibleFinalizedWhere } from "$lib/server/permissions";
 
 /** Cartas que usan un diseño, filtradas a las que puede ver quien pregunta. */
@@ -19,13 +20,18 @@ export const GET: RequestHandler = async ({ params, locals }) => {
   }
 };
 
-/** Admin: borra todas las cartas que usan un diseño (pueden ser de distintos usuarios). */
+/** Admin: borra todas las cartas que usan un diseño (pueden ser de distintos usuarios) y sus imágenes. */
 export const DELETE: RequestHandler = async ({ params, locals }) => {
   requireAdmin(locals);
   const designId = parseId(params.id, "Design ID");
 
   try {
-    const { count } = await prisma.frames_finalized.deleteMany({ where: { designId } });
+    const where = { designId };
+    const [frames, { count }] = await prisma.$transaction([
+      prisma.frames_finalized.findMany({ where, select: { url: true } }),
+      prisma.frames_finalized.deleteMany({ where }),
+    ]);
+    await deleteUnusedImages(frames.map((frame) => frame.url));
     return ok({ message: `${count} cartas del diseño ${designId} eliminadas`, count });
   } catch (err) {
     rethrow(err, "No se pudieron eliminar las cartas del diseño");

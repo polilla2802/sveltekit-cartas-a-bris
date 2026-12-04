@@ -3,6 +3,7 @@ import { Prisma } from "@prisma/client";
 import type { RequestHandler } from "./$types";
 import prisma from "$lib/prisma";
 import { ok, parseId, rethrow } from "$lib/server/http";
+import { deleteUnusedImages } from "$lib/server/storage";
 import { designInclude, requireSelfOrAdmin } from "$lib/server/permissions";
 
 /** Diseños creados por un usuario (incluye privados). Solo el propio usuario o un admin. */
@@ -22,13 +23,18 @@ export const GET: RequestHandler = async ({ params, locals }) => {
   }
 };
 
-/** Borra todos los diseños de un usuario. Falla con 409 si alguno tiene cartas. */
+/** Borra todos los diseños de un usuario y sus imágenes. Falla con 409 si alguno tiene cartas. */
 export const DELETE: RequestHandler = async ({ params, locals }) => {
   const userId = parseId(params.id, "User ID");
   requireSelfOrAdmin(locals, userId);
 
   try {
-    const { count } = await prisma.frame_designs.deleteMany({ where: { createdBy: userId } });
+    const where = { createdBy: userId };
+    const [designs, { count }] = await prisma.$transaction([
+      prisma.frame_designs.findMany({ where, select: { url: true } }),
+      prisma.frame_designs.deleteMany({ where }),
+    ]);
+    await deleteUnusedImages(designs.map((design) => design.url));
     return ok({ message: `${count} diseños del usuario ${userId} eliminados`, count });
   } catch (err) {
     if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2003") {

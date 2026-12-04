@@ -13,6 +13,7 @@ import {
 } from "$lib/server/http";
 import { canSeeDesign, designInclude, requireOwner } from "$lib/server/permissions";
 import { assertUserExists, resolveImageUpdate } from "$lib/server/frames";
+import { deleteUnusedImages, saveWithImage } from "$lib/server/storage";
 
 /** 200 si es público o del usuario; 403 si es privado de otro; 404 si no existe. */
 export const GET: RequestHandler = async ({ params, locals }) => {
@@ -34,6 +35,7 @@ export const GET: RequestHandler = async ({ params, locals }) => {
 /**
  * Solo el autor (o admin). Todos los campos son opcionales; `userId` solo lo puede cambiar un admin.
  * La imagen se cambia subiendo `file` o indicando `url` (https), no las dos cosas.
+ * Si cambia, la imagen anterior se borra de Storage cuando ya no la usa nadie.
  */
 export const PUT: RequestHandler = async ({ params, request, locals }) => {
   const id = parseId(params.id, "Frame Design ID");
@@ -56,20 +58,23 @@ export const PUT: RequestHandler = async ({ params, request, locals }) => {
       await assertUserExists(createdBy, "userId");
     }
 
-    const url = await resolveImageUpdate(data, "frame_designs");
+    const image = await resolveImageUpdate(data, "frame_designs");
 
-    const frameDesign = await prisma.frame_designs.update({
-      where: { id },
-      data: {
-        url,
-        name: optionalString(data.get("name")),
-        typeId,
-        createdBy,
-        isPublic: parseBooleanField(data.get("isPublic"), "isPublic"),
-        createdAt: parseCreatedAt(data.get("createdAt")),
-      },
-      include: designInclude,
-    });
+    const frameDesign = await saveWithImage(image, () =>
+      prisma.frame_designs.update({
+        where: { id },
+        data: {
+          url: image?.url,
+          name: optionalString(data.get("name")),
+          typeId,
+          createdBy,
+          isPublic: parseBooleanField(data.get("isPublic"), "isPublic"),
+          createdAt: parseCreatedAt(data.get("createdAt")),
+        },
+        include: designInclude,
+      })
+    );
+    if (image && image.url !== existing.url) await deleteUnusedImages([existing.url]);
 
     return ok({ message: "Diseño actualizado", frameDesign });
   } catch (err) {
@@ -77,19 +82,20 @@ export const PUT: RequestHandler = async ({ params, request, locals }) => {
   }
 };
 
-/** Solo el autor (o admin). Falla con 409 si alguna carta usa este diseño. */
+/** Solo el autor (o admin). Falla con 409 si alguna carta usa este diseño. También borra su imagen de Storage. */
 export const DELETE: RequestHandler = async ({ params, locals }) => {
   const id = parseId(params.id, "Frame Design ID");
 
   try {
     const existing = await prisma.frame_designs.findUnique({
       where: { id },
-      select: { createdBy: true },
+      select: { createdBy: true, url: true },
     });
     if (!existing) throw error(404, "Diseño no encontrado");
     requireOwner(locals, existing.createdBy);
 
     await prisma.frame_designs.delete({ where: { id } });
+    await deleteUnusedImages([existing.url]);
     return ok({ message: `Diseño ${id} eliminado` });
   } catch (err) {
     if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2003") {

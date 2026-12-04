@@ -17,6 +17,7 @@ import {
   parseSpotifyTrackId,
   resolveImageUpdate,
 } from "$lib/server/frames";
+import { deleteUnusedImages, saveWithImage } from "$lib/server/storage";
 
 /** 200 si es pública o el usuario es autor/destinatario; 403 si no; 404 si no existe. */
 export const GET: RequestHandler = async ({ params, locals }) => {
@@ -40,6 +41,7 @@ export const GET: RequestHandler = async ({ params, locals }) => {
 /**
  * Solo el autor (o admin). Todos los campos son opcionales; `userId` solo lo puede cambiar un admin.
  * La imagen se cambia subiendo `file` o indicando `url` (https), no las dos cosas.
+ * Si cambia, la imagen anterior se borra de Storage cuando ya no la usa nadie.
  */
 export const PUT: RequestHandler = async ({ params, request, locals }) => {
   const id = parseId(params.id, "Frame Finalized ID");
@@ -65,22 +67,25 @@ export const PUT: RequestHandler = async ({ params, request, locals }) => {
     }
 
     const trackId = parseSpotifyTrackId(data.get("trackId"));
-    const url = await resolveImageUpdate(data, "frames_finalized");
+    const image = await resolveImageUpdate(data, "frames_finalized");
 
-    const frameFinalized = await prisma.frames_finalized.update({
-      where: { id },
-      data: {
-        url,
-        name: optionalString(data.get("name")),
-        trackId,
-        designId,
-        createdBy,
-        createdFor,
-        isPublic: parseBooleanField(data.get("isPublic"), "isPublic"),
-        createdAt: parseCreatedAt(data.get("createdAt")),
-      },
-      include: finalizedInclude,
-    });
+    const frameFinalized = await saveWithImage(image, () =>
+      prisma.frames_finalized.update({
+        where: { id },
+        data: {
+          url: image?.url,
+          name: optionalString(data.get("name")),
+          trackId,
+          designId,
+          createdBy,
+          createdFor,
+          isPublic: parseBooleanField(data.get("isPublic"), "isPublic"),
+          createdAt: parseCreatedAt(data.get("createdAt")),
+        },
+        include: finalizedInclude,
+      })
+    );
+    if (image && image.url !== existing.url) await deleteUnusedImages([existing.url]);
 
     return ok({ message: "Carta actualizada", frameFinalized });
   } catch (err) {
@@ -88,19 +93,20 @@ export const PUT: RequestHandler = async ({ params, request, locals }) => {
   }
 };
 
-/** Solo el autor (o admin). */
+/** Solo el autor (o admin). También borra su imagen de Storage. */
 export const DELETE: RequestHandler = async ({ params, locals }) => {
   const id = parseId(params.id, "Frame Finalized ID");
 
   try {
     const existing = await prisma.frames_finalized.findUnique({
       where: { id },
-      select: { createdBy: true },
+      select: { createdBy: true, url: true },
     });
     if (!existing) throw error(404, "Carta no encontrada");
     requireOwner(locals, existing.createdBy);
 
     await prisma.frames_finalized.delete({ where: { id } });
+    await deleteUnusedImages([existing.url]);
     return ok({ message: `Carta ${id} eliminada` });
   } catch (err) {
     rethrow(err, "No se pudo eliminar la carta");

@@ -50,6 +50,7 @@ ADMIN_UIDS=
 | `npm run check` | Chequeo de tipos (svelte-check) |
 | `npm run token:dev -- tu@email.com` | ID token de Firebase para usar la API desde Postman/curl |
 | `npm run token:dev -- --google tu@gmail.com` | Lo mismo para cuentas de Google (usa la cuenta de servicio) |
+| `npm run storage:clean:dev` | Lista las imágenes de Storage que ya no usa nadie (`-- --delete` para borrarlas) |
 | `npm run prisma:migrate:dev -- --name x` | Crea y aplica una migración en dev |
 | `npm run prisma:migrate:prod` | Aplica las migraciones en producción |
 | `npm run prisma:seed:dev` | Carga los datos de ejemplo |

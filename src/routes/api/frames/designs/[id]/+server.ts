@@ -3,7 +3,6 @@ import { Prisma } from "@prisma/client";
 import type { RequestHandler } from "./$types";
 import prisma from "$lib/prisma";
 import {
-  getFile,
   ok,
   optionalString,
   parseBooleanField,
@@ -13,8 +12,7 @@ import {
   rethrow,
 } from "$lib/server/http";
 import { canSeeDesign, designInclude, requireOwner } from "$lib/server/permissions";
-import { assertUserExists } from "$lib/server/frames";
-import { uploadImage } from "$lib/server/storage";
+import { assertUserExists, resolveImageUpdate } from "$lib/server/frames";
 
 /** 200 si es público o del usuario; 403 si es privado de otro; 404 si no existe. */
 export const GET: RequestHandler = async ({ params, locals }) => {
@@ -33,7 +31,10 @@ export const GET: RequestHandler = async ({ params, locals }) => {
   }
 };
 
-/** Solo el autor (o admin). Todos los campos son opcionales; `userId` solo lo puede cambiar un admin. */
+/**
+ * Solo el autor (o admin). Todos los campos son opcionales; `userId` solo lo puede cambiar un admin.
+ * La imagen se cambia subiendo `file` o indicando `url` (https), no las dos cosas.
+ */
 export const PUT: RequestHandler = async ({ params, request, locals }) => {
   const id = parseId(params.id, "Frame Design ID");
   const data = await request.formData();
@@ -55,8 +56,7 @@ export const PUT: RequestHandler = async ({ params, request, locals }) => {
       await assertUserExists(createdBy, "userId");
     }
 
-    const file = getFile(data.get("file"));
-    const url = file ? await uploadImage("frame_designs", file) : undefined;
+    const url = await resolveImageUpdate(data, "frame_designs");
 
     const frameDesign = await prisma.frame_designs.update({
       where: { id },

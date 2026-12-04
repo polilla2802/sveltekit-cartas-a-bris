@@ -2,7 +2,6 @@ import { error } from "@sveltejs/kit";
 import type { RequestHandler } from "./$types";
 import prisma from "$lib/prisma";
 import {
-  getFile,
   ok,
   optionalString,
   parseBooleanField,
@@ -12,8 +11,12 @@ import {
   rethrow,
 } from "$lib/server/http";
 import { canSeeFinalized, finalizedInclude, requireOwner } from "$lib/server/permissions";
-import { assertUsableDesign, assertUserExists, parseSpotifyTrackId } from "$lib/server/frames";
-import { uploadImage } from "$lib/server/storage";
+import {
+  assertUsableDesign,
+  assertUserExists,
+  parseSpotifyTrackId,
+  resolveImageUpdate,
+} from "$lib/server/frames";
 
 /** 200 si es pública o el usuario es autor/destinatario; 403 si no; 404 si no existe. */
 export const GET: RequestHandler = async ({ params, locals }) => {
@@ -34,7 +37,10 @@ export const GET: RequestHandler = async ({ params, locals }) => {
   }
 };
 
-/** Solo el autor (o admin). Todos los campos son opcionales; `userId` solo lo puede cambiar un admin. */
+/**
+ * Solo el autor (o admin). Todos los campos son opcionales; `userId` solo lo puede cambiar un admin.
+ * La imagen se cambia subiendo `file` o indicando `url` (https), no las dos cosas.
+ */
 export const PUT: RequestHandler = async ({ params, request, locals }) => {
   const id = parseId(params.id, "Frame Finalized ID");
   const data = await request.formData();
@@ -59,8 +65,7 @@ export const PUT: RequestHandler = async ({ params, request, locals }) => {
     }
 
     const trackId = parseSpotifyTrackId(data.get("trackId"));
-    const file = getFile(data.get("file"));
-    const url = file ? await uploadImage("frames_finalized", file) : undefined;
+    const url = await resolveImageUpdate(data, "frames_finalized");
 
     const frameFinalized = await prisma.frames_finalized.update({
       where: { id },

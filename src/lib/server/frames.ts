@@ -1,6 +1,8 @@
 import { error } from "@sveltejs/kit";
 import prisma from "$lib/prisma";
 import { canSeeDesign, type RegisteredUser } from "./permissions";
+import { getFile } from "./http";
+import { uploadImage, type ImageFolder } from "./storage";
 
 /**
  * Autor de un registro nuevo: siempre el usuario de la sesión.
@@ -39,4 +41,40 @@ export function parseSpotifyTrackId(value: FormDataEntryValue | null): string | 
   const match = text.match(/^([A-Za-z0-9]{22})$/) ?? text.match(/track\/([A-Za-z0-9]{22})/);
   if (!match) throw error(400, "trackId debe ser un id o un enlace de canción de Spotify");
   return match[1];
+}
+
+/**
+ * URL de imagen indicada a mano (sin subir archivo). Solo https: la URL acaba en el `src` de la imagen
+ * y en el `href` del enlace, y un `javascript:` ejecutaría código al hacer clic.
+ * Máximo 255 caracteres (tamaño de la columna `url`).
+ */
+export function parseImageUrl(value: FormDataEntryValue | null): string | undefined {
+  if (value === null) return undefined;
+  const text = value.toString().trim();
+  if (text === "") return undefined;
+
+  if (text.length > 255) throw error(400, "url no puede tener más de 255 caracteres");
+
+  let parsed: URL;
+  try {
+    parsed = new URL(text);
+  } catch {
+    throw error(400, "url no es una URL válida");
+  }
+  if (parsed.protocol !== "https:") throw error(400, "url debe empezar por https://");
+
+  return text;
+}
+
+/** Nueva URL de la imagen en un PUT: un archivo nuevo o una URL, nunca las dos cosas. */
+export async function resolveImageUpdate(
+  data: FormData,
+  folder: ImageFolder
+): Promise<string | undefined> {
+  const file = getFile(data.get("file"));
+  const url = parseImageUrl(data.get("url"));
+
+  if (file && url) throw error(400, "Envía file o url, no los dos");
+  if (file) return uploadImage(folder, file);
+  return url;
 }

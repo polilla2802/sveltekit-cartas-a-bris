@@ -291,12 +291,12 @@ Leyenda de acceso: 🌐 público · 👤 con sesión · 🔒 dueño (autor o el 
 | POST | `/api/frames/designs` | 👤 | Crea un diseño. Campos: `file`*, `typeId`*, `isPublic`*, `name`, `createdAt`, `userId` (solo admin) | `frameDesign`, `url` |
 | GET | `/api/frames/designs/public` | 🌐 | Diseños públicos | `frameDesigns` |
 | GET | `/api/frames/designs/:id` | 🌐 / 🔒 si es privado | Un diseño (`403` si es privado y no es tuyo) | `frameDesign` |
-| PUT / DELETE | `/api/frames/designs/:id` | 🔒 | Edita (`file` opcional) o borra (`409` si tiene cartas) | `frameDesign` |
+| PUT / DELETE | `/api/frames/designs/:id` | 🔒 | Edita o borra (`409` si tiene cartas). La imagen se cambia con `file` **o** con `url` (https) | `frameDesign` |
 | GET | `/api/frames/finalized` | 🌐 | Cartas visibles para quien pregunta (públicas + creadas o recibidas) | `framesFinalized` |
 | POST | `/api/frames/finalized` | 👤 | Crea una carta. Campos: `file`*, `name`*, `designId`*, `createdForId`*, `isPublic`*, `trackId`, `createdAt`, `userId` (solo admin) | `frameFinalized`, `url` |
 | GET | `/api/frames/finalized/public` | 🌐 | Cartas públicas | `framesFinalized` |
 | GET | `/api/frames/finalized/:id` | 🌐 / 🔒 si es privada | Una carta (`403` si es privada y no eres autor ni destinatario) | `frameFinalized` |
-| PUT / DELETE | `/api/frames/finalized/:id` | 🔒 (autor) | Edita o borra una carta | `frameFinalized` |
+| PUT / DELETE | `/api/frames/finalized/:id` | 🔒 (autor) | Edita o borra una carta. La imagen se cambia con `file` **o** con `url` (https) | `frameFinalized` |
 | GET | `/api/frames/finalized/design/:designId` | 🌐 | Cartas visibles que usan un diseño | `framesFinalized` |
 | DELETE | `/api/frames/finalized/design/:designId` | 🛡️ | Borra todas las cartas de un diseño | `count` |
 | GET / DELETE | `/api/frames/created-for/:userId` | 🔒 | Cartas recibidas por el usuario | `framesFinalized` / `count` |
@@ -316,6 +316,7 @@ Leyenda de acceso: 🌐 público · 👤 con sesión · 🔒 dueño (autor o el 
 - Solo acepta imágenes (`image/*`) de hasta **10 MB**.
 - El UUID evita que dos archivos con el mismo nombre se sobrescriban.
 - El Admin SDK no pasa por [storage.rules](storage.rules), que siguen bloqueando todo acceso directo desde el navegador. Las URLs con token funcionan igual.
+- En un PUT también se puede cambiar la imagen sin subir archivo, enviando `url` con un enlace a una imagen ya alojada. Debe ser `https://` (otro esquema, como `javascript:`, se rechaza con `400`) y tener como máximo 255 caracteres. No se puede enviar `file` y `url` a la vez.
 - Al reemplazar o borrar una carta o un diseño, la imagen anterior **se queda en Storage**: no se borra.
 
 ### 7.3 Spotify

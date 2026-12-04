@@ -484,7 +484,7 @@
                 "{{designId}}"
               ]
             },
-            "description": "🔒 Solo el autor o un admin. Todos los campos son opcionales: activa los que quieras cambiar.",
+            "description": "🔒 Solo el autor o un admin. Todos los campos son opcionales: activa los que quieras cambiar.\n\nPara cambiar la imagen: activa `file` (subir archivo) **o** `url` (enlace https a una imagen ya alojada), no los dos.",
             "body": {
               "mode": "formdata",
               "formdata": [
@@ -493,6 +493,13 @@
                   "type": "file",
                   "src": [],
                   "description": "Nueva imagen (opcional)",
+                  "disabled": true
+                },
+                {
+                  "key": "url",
+                  "value": "https://",
+                  "type": "text",
+                  "description": "Nueva URL de la imagen (https, máx. 255 caracteres), sin subir archivo. No se puede enviar junto con file",
                   "disabled": true
                 },
                 {
@@ -730,7 +737,7 @@
                 "{{frameId}}"
               ]
             },
-            "description": "🔒 Solo el autor o un admin. Todos los campos son opcionales: activa los que quieras cambiar.",
+            "description": "🔒 Solo el autor o un admin. Todos los campos son opcionales: activa los que quieras cambiar.\n\nPara cambiar la imagen: activa `file` (subir archivo) **o** `url` (enlace https a una imagen ya alojada), no los dos.",
             "body": {
               "mode": "formdata",
               "formdata": [
@@ -739,6 +746,13 @@
                   "type": "file",
                   "src": [],
                   "description": "Nueva imagen (opcional)",
+                  "disabled": true
+                },
+                {
+                  "key": "url",
+                  "value": "https://",
+                  "type": "text",
+                  "description": "Nueva URL de la imagen (https, máx. 255 caracteres), sin subir archivo. No se puede enviar junto con file",
                   "disabled": true
                 },
                 {

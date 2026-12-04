@@ -1,8 +1,6 @@
-export function isNew(date: string): boolean {
-  const frameDate = new Date(date);
-  const currentDate = new Date();
-  const oneDay = 24 * 60 * 60 * 1000; // One day in milliseconds
+const ONE_DAY_MS = 24 * 60 * 60 * 1000;
 
-  // Check if the frame is less than or equal to one week old
-  return currentDate.getTime() - frameDate.getTime() <= oneDay;
+/** true si la fecha es de las últimas 24 horas (badge "Nuevo" y página /cartas-nuevas). */
+export function isNew(date: string): boolean {
+  return Date.now() - new Date(date).getTime() <= ONE_DAY_MS;
 }

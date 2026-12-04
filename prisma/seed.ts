@@ -1,4 +1,5 @@
 // prisma/seed.ts
+// Carga los datos de ejemplo de src/lib/seeders en la BD del .env elegido (prisma:seed:dev / :prod).
 
 import { PrismaClient } from "@prisma/client";
 import frameTypesData from "../src/lib/seeders/frame_types.json" assert { type: "json" };
@@ -7,6 +8,9 @@ import frameFinalizedData from "../src/lib/seeders/frames_finalized.json" assert
 import userData from "../src/lib/seeders/users.json" assert { type: "json" };
 
 const prisma = new PrismaClient();
+
+// Campos opcionales que los JSON pueden traer o no.
+type Optional = { isPublic?: boolean; trackId?: string; createdFor?: number };
 
 async function main() {
   console.log(`Start seeding ...`);
@@ -39,7 +43,7 @@ async function main() {
     console.log(`Created frameType with id: ${frameType.id}`);
   }
 
-  for (const d of frameDesignsData) {
+  for (const d of frameDesignsData as (typeof frameDesignsData[number] & Optional)[]) {
     const frameDesign = await prisma.frame_designs.create({
       data: {
         id: d.id,
@@ -47,6 +51,7 @@ async function main() {
         url: d.url,
         typeId: d.typeId,
         createdBy: d.createdBy,
+        isPublic: d.isPublic ?? false,
         createdAt: new Date(d.createdAt),
         updatedAt: new Date(d.updatedAt),
       },
@@ -54,7 +59,7 @@ async function main() {
     console.log(`Created frameDesign with id: ${frameDesign.id}`);
   }
 
-  for (const f of frameFinalizedData) {
+  for (const f of frameFinalizedData as (typeof frameFinalizedData[number] & Optional)[]) {
     const framesFinalized = await prisma.frames_finalized.create({
       data: {
         id: f.id,
@@ -62,6 +67,9 @@ async function main() {
         url: f.url,
         designId: f.designId,
         createdBy: f.createdBy,
+        createdFor: f.createdFor,
+        trackId: f.trackId,
+        isPublic: f.isPublic ?? false,
         createdAt: new Date(f.createdAt),
         updatedAt: new Date(f.updatedAt),
       },

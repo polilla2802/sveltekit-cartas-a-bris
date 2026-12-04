@@ -1,38 +1,81 @@
-# create-svelte
+# Cartas a Bris 💌
 
-Everything you need to build a Svelte project, powered by [`create-svelte`](https://github.com/sveltejs/kit/tree/main/packages/create-svelte).
+Web para crear y compartir **cartas personalizadas**: imágenes hechas sobre un diseño, dirigidas a una persona y, opcionalmente, con una canción de Spotify. Las cartas y los diseños pueden ser públicos (aparecen en la galería) o privados (solo los ven el autor y el destinatario).
 
-## Creating a project
+**Stack:** SvelteKit 2 · Svelte 4 · TypeScript · Tailwind · Prisma + CockroachDB · Firebase (Auth, Storage, Hosting)
 
-If you're seeing this, you've probably already done this step. Congrats!
+📖 La documentación técnica completa (arquitectura, modelo de datos, permisos, API y despliegue) está en **[DOCUMENTACION.md](DOCUMENTACION.md)**.
 
-```bash
-# create a new project in the current directory
-npm create svelte@latest
+## Puesta en marcha
 
-# create a new project in my-app
-npm create svelte@latest my-app
-```
-
-## Developing
-
-Once you've created a project and installed dependencies with `npm install` (or `pnpm install` or `yarn`), start a development server:
+Requisitos: Node 20+ y acceso a los proyectos de Firebase y a la base de datos.
 
 ```bash
+npm install
+# crea .env.development (ver variables abajo)
+npm run prisma:migrate:deploy   # aplica las migraciones en la BD de dev
 npm run dev
-
-# or start the server and open the app in a new browser tab
-npm run dev -- --open
 ```
 
-## Building
+### Variables de entorno
 
-To create a production version of your app:
+Van en `.env.development` y `.env.production`, que no se suben a git.
 
 ```bash
-npm run build
+VITE_PORT=3000
+DATABASE_URL=postgresql://...
+
+# Firebase (web)
+VITE_FIREBASE_API_KEY=
+VITE_FIREBASE_AUTH_DOMAIN=
+VITE_FIREBASE_PROJECT_ID=
+VITE_FIREBASE_STORAGE_BUCKET=
+VITE_FIREBASE_MESSAGING_SENDER_ID=
+VITE_FIREBASE_APP_ID=
+
+# Firebase Admin SDK (servidor). Necesario en local para subir imágenes;
+# en Cloud Functions se usan las credenciales del entorno.
+FIREBASE_ADMIN_CLIENT_EMAIL=
+FIREBASE_ADMIN_PRIVATE_KEY="-----BEGIN PRIVATE KEY-----\n...\n-----END PRIVATE KEY-----\n"
+
+# Opcional: uids de Firebase con permisos de admin, separados por comas
+ADMIN_UIDS=
 ```
 
-You can preview the production build with `npm run preview`.
+## Scripts útiles
 
-> To deploy your app, you may need to install an [adapter](https://kit.svelte.dev/docs/adapters) for your target environment.
+| Comando | Qué hace |
+|---|---|
+| `npm run dev` | Servidor de desarrollo |
+| `npm run build` / `npm run preview` | Build de producción y vista previa |
+| `npm run check` | Chequeo de tipos (svelte-check) |
+| `npm run token:dev -- tu@email.com` | ID token de Firebase para usar la API desde Postman/curl |
+| `npm run prisma:migrate:dev -- --name x` | Crea y aplica una migración en dev |
+| `npm run prisma:migrate:prod` | Aplica las migraciones en producción |
+| `npm run prisma:seed:dev` | Carga los datos de ejemplo |
+
+## Crear cartas y diseños
+
+La web todavía no tiene formularios para esto: se crean con la API, enviando el token de Firebase.
+
+```bash
+curl -X POST http://localhost:3000/api/frames/finalized \
+  -H "Authorization: Bearer $TOKEN" \
+  -F "file=@./carta.png" -F "name=Feliz aniversario" \
+  -F "designId=<id>" -F "createdForId=<id del destinatario>" -F "isPublic=false"
+```
+
+Todos los endpoints y sus permisos están en [DOCUMENTACION.md § 7](DOCUMENTACION.md#7-api-rest).
+
+**Postman:** importa los tres archivos de [postman/](postman/) (colección + entornos dev y prod). Con `firebaseApiKey`, `firebaseEmail` y `firebasePassword` rellenos en el entorno, el token se obtiene y renueva solo.
+
+## Despliegue
+
+Firebase Hosting con soporte de frameworks (SSR en Cloud Functions):
+
+```bash
+firebase use prod   # o dev
+firebase deploy
+```
+
+Se trabaja en la rama `dev` y se integra en `main`.

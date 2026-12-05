@@ -4,7 +4,17 @@ import prisma from "#lib/prisma.ts";
 import { canSeeDesign, type RegisteredUser } from "./permissions";
 import { getFile } from "./http";
 import {
-  assertStoredImage,
+  CARTA_HEIGHT,
+  CARTA_WIDTH,
+  ContenidoInvalido,
+  LIMITES,
+  OVERLAY_MAX,
+  OVERLAY_MIN,
+  validarContenido,
+} from "#lib/carta/formato.ts";
+import {
+  deleteUnusedImages,
+  normalizeStoredImage,
   importImageFromUrl,
   storagePathFromUrl,
   uploadImage,
@@ -116,10 +126,8 @@ export async function resolveImage(
   if (file) return { url: await uploadImage(folder, file), uploaded: true };
   if (!url) return undefined;
 
-  if (storagePathFromUrl(url)) {
-    await assertStoredImage(url);
-    return { url, uploaded: false };
-  }
+  // Una imagen nuestra se reutiliza si ya cumple el formato; si no, se guarda una copia que lo cumpla.
+  if (storagePathFromUrl(url)) return normalizeStoredImage(folder, url);
   return { url: await importImageFromUrl(folder, url), uploaded: true };
 }
 
@@ -169,8 +177,9 @@ const DATA_IMAGE_URL =
 
 /**
  * Estado del editor de cartas (campo `editorState`, JSON) para poder volver a editar la carta:
- * `{ version: 1, width, height, objects: [...] }` con los objetos de Fabric.js (textos, pegatinas
- * e imágenes propias). Solo se aceptan esos tipos, y las imágenes solo como data URL: al volver a
+ * `{ version: 1, width: 1080, height: 1920, fondo?, objects: [...] }` con los objetos de Fabric.js
+ * (textos, pegatinas e imágenes propias) y el ajuste del fondo y el overlay (`fondo`).
+ * El lienzo siempre es el del formato estándar (1080 × 1920). Solo se aceptan esos tipos, y las imágenes solo como data URL: al volver a
  * abrirlo, el navegador no pide nada a otras webs.
  *
  * Devuelve `undefined` si no se envía, `Prisma.DbNull` si se envía vacío (borrar) y el JSON si es válido.
@@ -194,15 +203,14 @@ export function parseEditorState(
     error(400, `editorState no es válido: ${reason}`);
   if (typeof state !== "object" || state === null || Array.isArray(state))
     throw invalid("debe ser un objeto");
-  const { version, width, height, objects } = state as Record<string, unknown>;
+  const { version, width, height, objects, fondo } = state as Record<
+    string,
+    unknown
+  >;
   if (version !== 1) throw invalid("version debe ser 1");
-  for (const [label, size] of [
-    ["width", width],
-    ["height", height],
-  ] as const) {
-    if (typeof size !== "number" || !(size > 0 && size <= 4000))
-      throw invalid(`${label} debe ser un número entre 1 y 4000`);
-  }
+  if (width !== CARTA_WIDTH || height !== CARTA_HEIGHT)
+    throw invalid(`el lienzo debe medir ${CARTA_WIDTH} × ${CARTA_HEIGHT}`);
+  const cleanFondo = parseEditorBackground(fondo, invalid);
   if (!Array.isArray(objects) || objects.length > 300)
     throw invalid("objects debe ser una lista de como mucho 300 objetos");
   for (const object of objects) {
@@ -224,5 +232,110 @@ export function parseEditorState(
         "las imágenes deben ir como data URL (PNG, JPEG, WebP o GIF)",
       );
   }
-  return { version, width, height, objects } as Prisma.InputJsonValue;
+  return {
+    version,
+    width,
+    height,
+    ...(cleanFondo ? { fondo: cleanFondo } : {}),
+    objects,
+  } as Prisma.InputJsonValue;
+}
+
+/** `fondo` del estado del editor: ajuste de la imagen, color de relleno y overlay. */
+function parseEditorBackground(
+  value: unknown,
+  invalid: (reason: string) => Error,
+): Record<string, string | number> | undefined {
+  if (value === undefined || value === null) return undefined;
+  if (typeof value !== "object" || Array.isArray(value))
+    throw invalid("fondo debe ser un objeto");
+  const { ajuste, relleno, overlayColor, overlayOpacidad } = value as Record<
+    string,
+    unknown
+  >;
+  const hex = /^#[0-9a-f]{6}$/i;
+  if (ajuste !== "cover" && ajuste !== "contain")
+    throw invalid("fondo.ajuste debe ser cover o contain");
+  if (typeof relleno !== "string" || !hex.test(relleno))
+    throw invalid("fondo.relleno debe ser un color #RRGGBB");
+  if (typeof overlayColor !== "string" || !hex.test(overlayColor))
+    throw invalid("fondo.overlayColor debe ser un color #RRGGBB");
+  if (
+    typeof overlayOpacidad !== "number" ||
+    !(
+      overlayOpacidad === 0 ||
+      (overlayOpacidad >= OVERLAY_MIN && overlayOpacidad <= OVERLAY_MAX)
+    )
+  )
+    throw invalid(
+      `fondo.overlayOpacidad debe ser 0 o estar entre ${OVERLAY_MIN} y ${OVERLAY_MAX}`,
+    );
+  return { ajuste, relleno, overlayColor, overlayOpacidad };
+}
+
+/** true si se envió un valor (no vacío) para guardar. */
+export function isSet(value: unknown): boolean {
+  return value !== undefined && value !== Prisma.DbNull;
+}
+
+/** El contenido es solo texto: 100 KB sobran. */
+const MAX_CONTENT_CHARS = 100_000;
+
+/**
+ * Contenido de una carta hecha con «Escribir carta» (campo `content`, JSON con el formato estándar:
+ * título, páginas con estrofas, fecha, firma y tema; ver src/lib/carta/formato.ts).
+ * Devuelve `undefined` si no se envía, `Prisma.DbNull` si se envía vacío (borrar) y el JSON limpio si es válido.
+ */
+export function parseCardContent(
+  value: FormDataEntryValue | null,
+): Prisma.InputJsonValue | typeof Prisma.DbNull | undefined {
+  if (value === null) return undefined;
+  const text = value.toString();
+  if (text.trim() === "") return Prisma.DbNull;
+  if (text.length > MAX_CONTENT_CHARS)
+    throw error(400, "content es demasiado grande (máx. 100 KB)");
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    throw error(400, "content no es un JSON válido");
+  }
+  try {
+    return validarContenido(parsed) as unknown as Prisma.InputJsonValue;
+  } catch (err) {
+    if (err instanceof ContenidoInvalido) throw error(400, err.message);
+    throw err;
+  }
+}
+
+/**
+ * Archivos de las páginas 2, 3… de una carta (campo `pages`, repetido una vez por página).
+ * Devuelve `undefined` si no se envía ninguno. Se comprueban antes de subir nada.
+ */
+export function getExtraPageFiles(data: FormData): File[] | undefined {
+  const files = data
+    .getAll("pages")
+    .map(getFile)
+    .filter((file): file is File => file !== null);
+  if (files.length === 0) return undefined;
+  if (files.length > LIMITES.paginas - 1)
+    throw error(
+      400,
+      `Una carta puede tener como mucho ${LIMITES.paginas} páginas`,
+    );
+  return files;
+}
+
+/** Sube las páginas adicionales (en el formato, como la imagen principal) y devuelve sus URLs. */
+export async function uploadExtraPages(files: File[]): Promise<string[]> {
+  const urls: string[] = [];
+  try {
+    for (const file of files)
+      urls.push(await uploadImage("frames_finalized", file));
+  } catch (err) {
+    // Si falla una, se borran las que ya se subieron.
+    await deleteUnusedImages(urls);
+    throw err;
+  }
+  return urls;
 }

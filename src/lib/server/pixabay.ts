@@ -17,6 +17,13 @@ export const PIXABAY_IMAGE_TYPES = [
 ] as const;
 export type PixabayImageType = (typeof PIXABAY_IMAGE_TYPES)[number];
 
+/**
+ * Orientación de las imágenes. Por defecto vertical: los diseños se recortan a 9:16 (1080 × 1920)
+ * y Pixabay da como mucho 1280 px, así que una imagen horizontal quedaría muy ampliada y borrosa.
+ */
+export const PIXABAY_ORIENTATIONS = ["vertical", "all", "horizontal"] as const;
+export type PixabayOrientation = (typeof PIXABAY_ORIENTATIONS)[number];
+
 export interface PixabayImage {
   id: number;
   /** Página de la imagen en Pixabay (para la atribución). */
@@ -95,6 +102,7 @@ export async function searchPixabay(
   query: string,
   page: number,
   imageType: PixabayImageType,
+  orientation: PixabayOrientation = "vertical",
 ): Promise<PixabayResult> {
   const key = process.env.PIXABAY_API_KEY;
   if (!key) throw error(503, "La búsqueda en Pixabay no está configurada");
@@ -102,7 +110,7 @@ export async function searchPixabay(
   const q = query.trim().slice(0, 100);
   if (!q) throw error(400, "Escribe qué imagen buscas");
 
-  const cacheKey = `${imageType}|${page}|${q.toLowerCase()}`;
+  const cacheKey = `${imageType}|${orientation}|${page}|${q.toLowerCase()}`;
   const cached = fromCache(cacheKey);
   if (cached) return cached;
 
@@ -111,6 +119,7 @@ export async function searchPixabay(
     q,
     lang: "es",
     image_type: imageType,
+    orientation,
     safesearch: "true",
     per_page: String(PER_PAGE),
     page: String(page),

@@ -110,6 +110,19 @@ async function softDeleteInfo() {
   }
 }
 
+/** Rutas en el bucket de las páginas adicionales de todas las cartas. */
+async function extraPagePaths() {
+  const frames = await prisma.frames_finalized.findMany({
+    where: { NOT: { extraPageUrls: { isEmpty: true } } },
+    select: { extraPageUrls: true },
+  });
+  return new Set(
+    frames
+      .flatMap((f) => f.extraPageUrls.map(storagePathFromUrl))
+      .filter(Boolean),
+  );
+}
+
 async function main() {
   console.log(`Proyecto: ${projectId}`);
   console.log(`Bucket:   ${bucket.name}`);
@@ -118,11 +131,21 @@ async function main() {
   // Imágenes que usa la base de datos
   const [designs, frames] = await Promise.all([
     prisma.frame_designs.findMany({ select: { id: true, url: true } }),
-    prisma.frames_finalized.findMany({ select: { id: true, url: true } }),
+    prisma.frames_finalized.findMany({
+      select: { id: true, url: true, extraPageUrls: true },
+    }),
   ]);
   const rows = [
     ...designs.map((row) => ({ kind: "diseño", ...row })),
-    ...frames.map((row) => ({ kind: "carta", ...row })),
+    ...frames.map(({ id, url }) => ({ kind: "carta", id, url })),
+    // Páginas 2, 3… de las cartas de varias páginas.
+    ...frames.flatMap(({ id, extraPageUrls }) =>
+      extraPageUrls.map((url, i) => ({
+        kind: `carta (página ${i + 2})`,
+        id,
+        url,
+      })),
+    ),
   ];
   const referenced = new Set();
   const external = [];
@@ -227,8 +250,9 @@ async function main() {
       prisma.frames_finalized.count({
         where: { url: { contains: encodeURIComponent(file.name) } },
       }),
+      extraPagePaths().then((paths) => (paths.has(file.name) ? 1 : 0)),
     ]);
-    if (stillUsed[0] + stillUsed[1] > 0) {
+    if (stillUsed[0] + stillUsed[1] + stillUsed[2] > 0) {
       console.log(`  se conserva (ahora se usa): ${file.name}`);
       continue;
     }

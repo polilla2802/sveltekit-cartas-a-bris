@@ -17,12 +17,16 @@ import {
 import {
   assertUsableDesign,
   assertUserExists,
+  getExtraPageFiles,
+  isSet,
+  parseCardContent,
   parseEditorState,
   parseSpotifyTrackId,
   resolveCreator,
   resolveImage,
+  uploadExtraPages,
 } from "#lib/server/frames.ts";
-import { saveWithImage } from "#lib/server/storage.ts";
+import { saveWithImage, saveWithPages } from "#lib/server/storage.ts";
 
 /** Cartas visibles para quien pregunta: públicas + creadas o recibidas por él (todas si es admin). */
 export const GET: RequestHandler = async ({ locals }) => {
@@ -43,7 +47,10 @@ export const GET: RequestHandler = async ({ locals }) => {
  * form-data: file* o url*, (url: imagen de otra web, que se copia a Storage, o de nuestro Storage),
  *            name*, designId*, createdForId*, isPublic*, trackId (id o enlace de Spotify),
  *            createdAt (ms), userId (solo admin, para crear a nombre de otro),
- *            editorState (JSON del editor, para poder volver a editarla; ver parseEditorState)
+ *            editorState (JSON del editor, para poder volver a editarla; ver parseEditorState),
+ *            content (JSON del formato estándar si se hizo con «Escribir carta»; ver parseCardContent),
+ *            pages (archivos de las páginas 2, 3…; uno por campo, máx. 5)
+ * Todas las imágenes se guardan en el formato estándar: 1080 × 1920, recortadas al centro.
  */
 export const POST: RequestHandler = async ({ request, locals }) => {
   const user = requireUser(locals);
@@ -67,6 +74,10 @@ export const POST: RequestHandler = async ({ request, locals }) => {
   if (createdFor === undefined) throw error(400, "createdForId es obligatorio");
   if (isPublic === undefined) throw error(400, "isPublic es obligatorio");
   const editorState = parseEditorState(data.get("editorState"));
+  const content = parseCardContent(data.get("content"));
+  if (isSet(editorState) && isSet(content))
+    throw error(400, "Envía editorState o content, no los dos");
+  const extraPageFiles = getExtraPageFiles(data);
 
   try {
     await assertUsableDesign(user, designId);
@@ -76,23 +87,30 @@ export const POST: RequestHandler = async ({ request, locals }) => {
     const image = await resolveImage(data, "frames_finalized");
     if (!image) throw error(400, "Envía la imagen: file (archivo) o url");
     const { url } = image;
+    const extraPageUrls = extraPageFiles
+      ? await saveWithImage(image, () => uploadExtraPages(extraPageFiles))
+      : [];
 
-    // Si falla el guardado, se borra la imagen recién subida (si se subió en esta petición).
+    // Si falla el guardado, se borran las imágenes recién subidas (si se subieron en esta petición).
     const frameFinalized = await saveWithImage(image, () =>
-      prisma.frames_finalized.create({
-        data: {
-          url,
-          name,
-          trackId,
-          designId,
-          createdBy,
-          createdFor,
-          isPublic,
-          createdAt: parseCreatedAt(data.get("createdAt")),
-          editorState,
-        },
-        include: finalizedInclude,
-      }),
+      saveWithPages(extraPageUrls, () =>
+        prisma.frames_finalized.create({
+          data: {
+            url,
+            name,
+            trackId,
+            designId,
+            createdBy,
+            createdFor,
+            isPublic,
+            createdAt: parseCreatedAt(data.get("createdAt")),
+            editorState,
+            content,
+            extraPageUrls,
+          },
+          include: finalizedInclude,
+        }),
+      ),
     );
 
     return ok({ frameFinalized, message: "Carta creada", url });

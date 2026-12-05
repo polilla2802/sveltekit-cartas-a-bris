@@ -9,6 +9,7 @@ import {
   MAX_IMAGE_BYTES,
   type ImageType,
 } from "./images.ts";
+import { ImageFormatError, normalizeImage } from "./normalize.ts";
 
 const DOWNLOAD_HOST = "firebasestorage.googleapis.com";
 
@@ -65,6 +66,23 @@ async function saveImage(
   return `https://${DOWNLOAD_HOST}/v0/b/${bucket.name}/o/${encodeURIComponent(path)}?alt=media&token=${token}`;
 }
 
+/** Pasa la imagen al formato estándar (ver normalize.ts) y la guarda. */
+async function saveNormalized(
+  folder: ImageFolder,
+  bytes: Buffer,
+  type: ImageType,
+  name: string,
+): Promise<string> {
+  let normalized;
+  try {
+    normalized = await normalizeImage(folder, bytes, type);
+  } catch (err) {
+    if (err instanceof ImageFormatError) throw error(400, err.message);
+    throw err;
+  }
+  return saveImage(folder, normalized.bytes, normalized.type, name);
+}
+
 /**
  * Sube un archivo enviado en el formulario. Se comprueba el contenido real (JPEG, PNG, GIF, WebP o AVIF),
  * no el tipo que declara el navegador, y que no pase de 10 MB.
@@ -84,7 +102,7 @@ export async function uploadImage(
       "El archivo debe ser una imagen JPEG, PNG, GIF, WebP o AVIF",
     );
 
-  return saveImage(folder, bytes, type, file.name);
+  return saveNormalized(folder, bytes, type, file.name);
 }
 
 /**
@@ -97,7 +115,12 @@ export async function importImageFromUrl(
 ): Promise<string> {
   try {
     const image = await downloadImage(url);
-    return await saveImage(folder, image.bytes, image.type, image.name);
+    return await saveNormalized(
+      folder,
+      Buffer.from(image.bytes),
+      image.type,
+      image.name,
+    );
   } catch (err) {
     if (err instanceof ImageImportError) throw error(400, err.message);
     throw err;
@@ -114,6 +137,37 @@ export async function assertStoredImage(url: string): Promise<void> {
     throw error(400, "url no puede tener más de 255 caracteres");
   const [exists] = await adminStorage.bucket().file(path).exists();
   if (!exists) throw error(400, "Esa imagen ya no existe en Storage");
+}
+
+/**
+ * Imagen que ya está en nuestro Storage (campo `url` con una URL nuestra). Si cumple el formato se
+ * reutiliza; si no (p. ej. un diseño antiguo), se guarda una copia en el formato y se usa esa.
+ */
+export async function normalizeStoredImage(
+  folder: ImageFolder,
+  url: string,
+): Promise<ResolvedImage> {
+  await assertStoredImage(url);
+  const path = storagePathFromUrl(url)!;
+  const [bytes] = await adminStorage.bucket().file(path).download();
+  const type = detectImageType(bytes);
+  if (!type) throw error(400, "Esa imagen de Storage no es válida");
+  let normalized;
+  try {
+    normalized = await normalizeImage(folder, bytes, type);
+  } catch (err) {
+    if (err instanceof ImageFormatError) throw error(400, err.message);
+    throw err;
+  }
+  if (!normalized.changed) return { url, uploaded: false };
+  const name = path
+    .split("/")
+    .pop()!
+    .replace(/^[0-9a-f-]{36}-/, "");
+  return {
+    url: await saveImage(folder, normalized.bytes, normalized.type, name),
+    uploaded: true,
+  };
 }
 
 /**
@@ -148,16 +202,18 @@ export function storagePathFromUrl(
 }
 
 /**
- * true si algún diseño o carta usa el archivo de esa URL. Se compara sin la parte `?alt=media&token=...`,
- * para que dos URLs del mismo archivo con distinto token cuenten como la misma imagen.
+ * true si algún diseño o carta usa el archivo de esa URL (como imagen principal o, en las cartas,
+ * como página adicional). La imagen principal se compara sin la parte `?alt=media&token=...`, para que
+ * dos URLs del mismo archivo con distinto token cuenten como la misma imagen.
  */
 export async function isImageInUse(url: string): Promise<boolean> {
   const where = { url: { startsWith: url.split("?")[0] } };
-  const [designs, frames] = await Promise.all([
+  const [designs, frames, pages] = await Promise.all([
     prisma.frame_designs.count({ where }),
     prisma.frames_finalized.count({ where }),
+    prisma.frames_finalized.count({ where: { extraPageUrls: { has: url } } }),
   ]);
-  return designs + frames > 0;
+  return designs + frames + pages > 0;
 }
 
 /**
@@ -198,6 +254,19 @@ export async function saveWithImage<T>(
     return await save();
   } catch (err) {
     if (image?.uploaded) await deleteUnusedImages([image.url]);
+    throw err;
+  }
+}
+
+/** Como saveWithImage, para las páginas adicionales de una carta (todas se subieron en esta petición). */
+export async function saveWithPages<T>(
+  urls: string[],
+  save: () => Promise<T>,
+): Promise<T> {
+  try {
+    return await save();
+  } catch (err) {
+    await deleteUnusedImages(urls);
     throw err;
   }
 }

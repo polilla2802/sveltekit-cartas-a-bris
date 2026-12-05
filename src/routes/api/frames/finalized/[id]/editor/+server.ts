@@ -5,8 +5,9 @@ import { ok, parseId, rethrow } from "#lib/server/http.ts";
 import { requireOwner } from "#lib/server/permissions.ts";
 
 /**
- * Estado del editor de una carta, para volver a abrirla en el editor, junto con los datos que
- * rellena el formulario. Solo el autor o un admin. `404` si la carta no se hizo con el editor.
+ * Lo necesario para volver a editar una carta: el estado del editor (`editorState`) si se hizo con el
+ * editor, o el contenido (`content`) si se hizo con «Escribir carta», junto con los datos que rellena
+ * el formulario. Solo el autor o un admin. `404` si no se hizo de ninguna de las dos formas.
  */
 export const GET: RequestHandler = async ({ params, locals }) => {
   const id = parseId(params.id, "Frame Finalized ID");
@@ -23,15 +24,19 @@ export const GET: RequestHandler = async ({ params, locals }) => {
         trackId: true,
         isPublic: true,
         editorState: true,
+        content: true,
       },
     });
     if (!frame) throw error(404, "Carta no encontrada");
     requireOwner(locals, frame.createdBy);
-    if (frame.editorState === null)
-      throw error(404, "Esta carta no se hizo con el editor");
+    if (frame.editorState === null && frame.content === null)
+      throw error(
+        404,
+        "Esta carta no se hizo con el editor ni con «Escribir carta»",
+      );
 
-    const { editorState, ...frameFinalized } = frame;
-    return ok({ frameFinalized, editorState });
+    const { editorState, content, ...frameFinalized } = frame;
+    return ok({ frameFinalized, editorState, content });
   } catch (err) {
     rethrow(err, "No se pudo obtener el estado del editor");
   }

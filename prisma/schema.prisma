@@ -55,6 +55,11 @@ model frames_finalized {
   /// Estado del editor (fondo + objetos de Fabric.js) para volver a editar la carta. null si se subió
   /// una imagen ya hecha o si se cambió la imagen fuera del editor.
   editorState   Json?
+  /// Contenido de una carta hecha con «Escribir carta» (formato estándar: título, páginas con estrofas,
+  /// fecha, firma y tema; ver docs/formato-cartas.md). null si se hizo de otra forma.
+  content       Json?
+  /// Imágenes de las páginas 2, 3… de una carta de varias páginas (la página 1 es `url`).
+  extraPageUrls String[]       @default([])
   shares        frame_shares[]
   frame_designs frame_designs  @relation(fields: [designId], references: [id], onUpdate: Restrict, map: "fk_frames_finalized_design") // Updated relation field and mapping with unique name
   userCreator   user?          @relation("CreatedByUser", fields: [createdBy], references: [id], map: "fk_frames_finalized_user") // Renamed map attribute and added relation name

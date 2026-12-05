@@ -28,6 +28,8 @@
 
   let query = $state("");
   let type = $state("all");
+  // Vertical por defecto: el diseño se recorta a 9:16.
+  let orientation = $state("vertical");
   let hits: PixabayImage[] = $state([]);
   let total = $state(0);
   let page = $state(1);
@@ -43,6 +45,7 @@
       const params = new URLSearchParams({
         q: query.trim(),
         type,
+        orientation,
         page: String(nextPage),
       });
       const response = await apiFetch(`/api/pixabay?${params}`);
@@ -81,6 +84,11 @@
       <option value="photo">Fotos</option>
       <option value="illustration">Ilustraciones</option>
       <option value="vector">Vectores</option>
+    </select>
+    <select bind:value={orientation} aria-label="Orientación">
+      <option value="vertical">Verticales</option>
+      <option value="all">Cualquier forma</option>
+      <option value="horizontal">Horizontales</option>
     </select>
     <button type="button" onclick={() => search()} disabled={loading}
       >Buscar</button
@@ -125,7 +133,8 @@
       href="https://pixabay.com/"
       target="_blank"
       rel="noopener noreferrer">Pixabay</a
-    >, libres de uso. Al guardar se copia la imagen y se cita a su autor.
+    >, libres de uso. Al guardar se copia la imagen recortada a 9:16 (1080 × 1920)
+    y se cita a su autor; las verticales son las que mejor quedan.
   </small>
 </div>
 

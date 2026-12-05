@@ -87,6 +87,15 @@
       editor.
     </p>
   {/if}
+  {#if item.hasContent}
+    <div class="page-actions">
+      <a href={`/mis-cartas/escribir?cardId=${item.id}`}>Editar el texto</a>
+    </div>
+    <p class="text-center text-sm">
+      Si cambias aquí la imagen, la carta ya no se podrá volver a editar con
+      «Escribir carta».
+    </p>
+  {/if}
   <CardForm card={item} onsaved={(saved) => goto(`/finalizado/${saved.id}`)} />
 
   <div class="danger-zone">

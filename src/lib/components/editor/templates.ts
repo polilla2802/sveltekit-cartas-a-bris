@@ -1,17 +1,31 @@
-// Plantillas de texto del editor. Las posiciones y tamaños son fracciones del lienzo, así que
-// sirven para cualquier diseño. Cada línea es un texto editable (IText) o una pegatina.
+// Plantillas del editor en el formato estándar (docs/formato-cartas.md), en px sobre 1080 × 1920:
+// título de 80 px en la parte alta del área útil, cuerpo de 48 px (interlineado 1,35) 80 px más abajo
+// y fecha o firma de 38 px alineada a la derecha a 120 px del borde inferior. Texto blanco con sombra.
+// `{fecha}` se sustituye por la fecha de hoy (DD-MM-YYYY) al aplicar la plantilla.
+
+import {
+  AREA,
+  CARTA_HEIGHT,
+  CARTA_WIDTH,
+  CUERPO,
+  FECHA,
+  GAP_TITULO_CUERPO,
+  TITULO,
+} from "#lib/carta/formato.ts";
 
 export interface TemplateItem {
   text: string;
-  /** Centro del texto, de 0 a 1 respecto al ancho y al alto. */
-  x: number;
-  y: number;
-  /** Tamaño de letra como fracción del ancho del lienzo. */
+  left: number;
+  top: number;
+  originX?: "left" | "center" | "right";
+  originY?: "top" | "center" | "bottom";
   size: number;
   font: string;
+  weight?: number;
+  lineHeight?: number;
   align?: "left" | "center" | "right";
   color?: string;
-  /** Pegatina (emoji): no se edita como texto. */
+  /** Pegatina (emoji): no se edita como texto y puede ir fuera del área útil. */
   sticker?: boolean;
 }
 
@@ -21,105 +35,97 @@ export interface CardTemplate {
   items: TemplateItem[];
 }
 
-const INK = "#2f4858";
-const ROSE = "#b4374f";
+const CENTER = CARTA_WIDTH / 2;
+const RIGHT = AREA.x + AREA.width;
+const TITLE_HEIGHT = TITULO.size * TITULO.lineHeight;
+
+const title = (text: string, font = "DM Sans"): TemplateItem => ({
+  text,
+  left: CENTER,
+  top: AREA.y + TITLE_HEIGHT / 2,
+  size: TITULO.size,
+  font,
+  weight: TITULO.weight,
+  lineHeight: TITULO.lineHeight,
+});
+
+const body = (
+  text: string,
+  top = AREA.y + TITLE_HEIGHT + GAP_TITULO_CUERPO,
+): TemplateItem => ({
+  text,
+  left: CENTER,
+  top,
+  originY: "top",
+  size: CUERPO.size,
+  font: "DM Sans",
+  lineHeight: CUERPO.lineHeight,
+});
+
+const footer = (text: string): TemplateItem => ({
+  text,
+  left: RIGHT,
+  top: CARTA_HEIGHT - FECHA.bottom,
+  originX: "right",
+  originY: "bottom",
+  size: FECHA.size,
+  font: "DM Sans",
+  lineHeight: FECHA.lineHeight,
+  align: "right",
+});
+
+const sticker = (
+  text: string,
+  left: number,
+  top: number,
+  size = 140,
+): TemplateItem => ({
+  text,
+  left,
+  top,
+  size,
+  font: "Arial",
+  sticker: true,
+});
 
 export const TEMPLATES: CardTemplate[] = [
   {
     id: "clasica",
     label: "Carta clásica",
     items: [
-      {
-        text: "Para: …",
-        x: 0.3,
-        y: 0.14,
-        size: 0.035,
-        font: "Garamond",
-        align: "left",
-      },
-      {
-        text: "Querida persona",
-        x: 0.5,
-        y: 0.26,
-        size: 0.075,
-        font: "Dancing",
-      },
-      {
-        text: "Escribe aquí tu mensaje.\nPuedes usar varias líneas\npara contar lo que sientes.",
-        x: 0.5,
-        y: 0.5,
-        size: 0.034,
-        font: "Garamond",
-      },
-      { text: "Con cariño,", x: 0.68, y: 0.76, size: 0.045, font: "Dancing" },
-      { text: "Tu nombre", x: 0.68, y: 0.83, size: 0.05, font: "Dancing" },
+      title("Querida persona", "Lora"),
+      body(
+        "Escribe aquí tu mensaje.\nPuedes usar varias líneas\npara contar lo que sientes.\n\nCon todo mi cariño.",
+      ),
+      footer("{fecha}"),
     ],
   },
   {
     id: "cumple",
     label: "Cumpleaños",
     items: [
-      { text: "🎂", x: 0.5, y: 0.17, size: 0.12, font: "Arial", sticker: true },
-      {
-        text: "¡Feliz cumpleaños!",
-        x: 0.5,
-        y: 0.32,
-        size: 0.085,
-        font: "Dancing",
-        color: ROSE,
-      },
-      {
-        text: "Que este nuevo año\nte traiga todo lo que sueñas.",
-        x: 0.5,
-        y: 0.52,
-        size: 0.038,
-        font: "Nunito",
-      },
-      { text: "Con amor, …", x: 0.5, y: 0.78, size: 0.05, font: "Dancing" },
+      title("¡Feliz cumpleaños!"),
+      sticker("🎂", CENTER, 560),
+      body(
+        "Que este año te traiga\ntodo lo que deseas.\n\n¡Disfruta tu día!",
+        700,
+      ),
+      footer("Con cariño, …"),
     ],
   },
   {
     id: "amor",
-    label: "San Valentín",
+    label: "Amor",
     items: [
-      {
-        text: "Para mi amor",
-        x: 0.5,
-        y: 0.26,
-        size: 0.08,
-        font: "Apple",
-        color: ROSE,
-      },
-      {
-        text: "Te quiero más que ayer\ny menos que mañana.",
-        x: 0.5,
-        y: 0.47,
-        size: 0.042,
-        font: "Garamond",
-      },
-      { text: "❤️", x: 0.5, y: 0.64, size: 0.1, font: "Arial", sticker: true },
-      {
-        text: "Siempre a tu lado",
-        x: 0.5,
-        y: 0.8,
-        size: 0.05,
-        font: "Dancing",
-      },
+      title("Para ti", "Lora"),
+      body("Eres mi lugar favorito.\n\nGracias por cada día\na tu lado."),
+      sticker("❤️", CENTER, 1500, 120),
+      footer("Siempre a tu lado"),
     ],
   },
   {
-    id: "simple",
-    label: "Minimalista",
-    items: [
-      { text: "Gracias", x: 0.5, y: 0.45, size: 0.11, font: "Libre" },
-      { text: "por estar siempre", x: 0.5, y: 0.56, size: 0.04, font: "Libre" },
-    ],
+    id: "sencilla",
+    label: "Sencilla",
+    items: [title("Título"), body("Escribe aquí tu mensaje.")],
   },
-].map((template) => ({
-  ...template,
-  items: template.items.map((item) => ({
-    color: INK,
-    align: "center",
-    ...item,
-  })),
-})) as CardTemplate[];
+];

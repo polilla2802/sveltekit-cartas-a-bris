@@ -1,10 +1,15 @@
 // Borradores del editor en el navegador (localStorage), por usuario. Se guardan solos mientras
 // se edita y se borran al guardar la carta. No salen del dispositivo.
 
+import type { FondoOpciones } from "#lib/carta/render.ts";
+
 export interface EditorState {
   version: 1;
+  /** 1080 × 1920 (formato estándar). Los borradores antiguos pueden tener otro tamaño: se escalan. */
   width: number;
   height: number;
+  /** Ajuste del fondo y overlay. Falta en borradores y cartas anteriores al formato. */
+  fondo?: FondoOpciones;
   objects: Record<string, unknown>[];
 }
 

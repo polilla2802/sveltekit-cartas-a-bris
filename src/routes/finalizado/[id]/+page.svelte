@@ -161,6 +161,17 @@
       fileName={`carta-${data.frameFinalized.id}`}
       note={shareNote}
     />
+    {#if (data.frameFinalized.extraPageUrls?.length ?? 0) > 0}
+      <!-- Cartas de varias páginas: «Descargar imagen» baja la página 1; el resto, aquí. -->
+      <div class="page-downloads">
+        {#each data.frameFinalized.extraPageUrls ?? [] as _, i (i)}
+          <a
+            href={`/api/frames/finalized/${data.frameFinalized.id}/image${keyQuery ? `${keyQuery}&` : "?"}page=${i + 2}`}
+            download>Descargar página {i + 2}</a
+          >
+        {/each}
+      </div>
+    {/if}
     {#if isOwner}
       <AccessPanel
         kind="finalized"
@@ -180,3 +191,18 @@
     <p class="mt-4 text-center text-gray-500">La carta no esta disponible</p>
   {/if}
 </section>
+
+<style>
+  .page-downloads {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 12px;
+    margin-top: 8px;
+    font-size: 0.9rem;
+  }
+
+  .page-downloads a {
+    text-decoration: underline;
+  }
+</style>

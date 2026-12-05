@@ -380,7 +380,7 @@
               "host": ["{{baseUrl}}"],
               "path": ["api", "frames", "designs"]
             },
-            "description": "👤 Requiere sesión. El autor eres tú. Guarda el id creado en `designId`.\n\nLa imagen se envía con `file` (archivo) **o** con `url` (enlace https a una imagen de otra web, de la que el servidor guarda una copia), no con los dos.",
+            "description": "👤 Requiere sesión. El autor eres tú. Guarda el id creado en `designId`.\n\nLa imagen se envía con `file` (archivo) **o** con `url` (enlace https a una imagen de otra web, de la que el servidor guarda una copia), no con los dos.\n\n**Formato estándar:** el servidor guarda la imagen en 1080 × 1920 (9:16), recortada al centro y en WebP de 500 KB como máximo.",
             "body": {
               "mode": "formdata",
               "formdata": [
@@ -475,7 +475,7 @@
               "host": ["{{baseUrl}}"],
               "path": ["api", "frames", "designs", "{{designId}}"]
             },
-            "description": "🔒 Solo el autor o un admin. Todos los campos son opcionales: activa los que quieras cambiar.\n\nPara cambiar la imagen: activa `file` (subir archivo) **o** `url` (enlace https; el servidor guarda una copia), no los dos.",
+            "description": "🔒 Solo el autor o un admin. Todos los campos son opcionales: activa los que quieras cambiar.\n\nPara cambiar la imagen: activa `file` (subir archivo) **o** `url` (enlace https; el servidor guarda una copia), no los dos.\n\n**Formato estándar:** el servidor guarda la imagen en 1080 × 1920 (9:16), recortada al centro (WebP ≤ 500 KB).",
             "body": {
               "mode": "formdata",
               "formdata": [
@@ -638,7 +638,7 @@
                 }
               ]
             },
-            "description": "🌐 Si es pública. Si es privada y no eres autor ni destinatario → 403. Respuesta: `{ frameFinalized }`.\n\nActiva `k` para probar el enlace secreto (sin token de sesión: pon *No Auth* en la pestaña Authorization).\n\nAl autor también le devuelve `hasEditorState` (true si se puede abrir en el editor)."
+            "description": "🌐 Si es pública. Si es privada y no eres autor ni destinatario → 403. Respuesta: `{ frameFinalized }`.\n\nActiva `k` para probar el enlace secreto (sin token de sesión: pon *No Auth* en la pestaña Authorization).\n\nAl autor también le devuelve `hasEditorState` (se puede abrir en el editor) y `hasContent` (se puede editar con *Escribir carta*). Todas las respuestas traen `extraPageUrls` (páginas 2, 3…)."
           }
         },
         {
@@ -649,9 +649,17 @@
             "url": {
               "raw": "{{baseUrl}}/api/frames/finalized/{{frameId}}/image",
               "host": ["{{baseUrl}}"],
-              "path": ["api", "frames", "finalized", "{{frameId}}", "image"]
+              "path": ["api", "frames", "finalized", "{{frameId}}", "image"],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "1",
+                  "description": "Página (1 por defecto). 2, 3… para las páginas adicionales; 404 si no existe",
+                  "disabled": true
+                }
+              ]
             },
-            "description": "🌐 / 🔒 Mismos permisos que *Ver carta*. Responde `302` a una URL firmada de Cloud Storage válida 5 minutos, con `Content-Disposition: attachment`.\n\nEn Postman, desactiva *Settings → Automatically follow redirects* para ver la redirección; si no, descarga la imagen directamente."
+            "description": "🌐 / 🔒 Mismos permisos que *Ver carta*. Responde `302` a una URL firmada de Cloud Storage válida 5 minutos, con `Content-Disposition: attachment`.\n\nEn Postman, desactiva *Settings → Automatically follow redirects* para ver la redirección; si no, descarga la imagen directamente.\n\n`?page=N`: páginas 2, 3… de una carta de varias páginas (`extraPageUrls`)."
           },
           "response": []
         },
@@ -665,7 +673,7 @@
               "host": ["{{baseUrl}}"],
               "path": ["api", "frames", "finalized"]
             },
-            "description": "👤 Requiere sesión. El autor eres tú. Guarda el id creada en `frameId`.\n\nAntes: obtén el token, elige `designId` y pon el id del destinatario en `recipientId`.\n\nLa imagen se envía con `file` (archivo) **o** con `url` (enlace https a una imagen de otra web, de la que el servidor guarda una copia), no con los dos.",
+            "description": "👤 Requiere sesión. El autor eres tú. Guarda el id creada en `frameId`.\n\nAntes: obtén el token, elige `designId` y pon el id del destinatario en `recipientId`.\n\nLa imagen se envía con `file` (archivo) **o** con `url` (enlace https a una imagen de otra web, de la que el servidor guarda una copia), no con los dos.\n\n**Formato estándar:** el servidor guarda la imagen en 1080 × 1920 (9:16), recortada al centro y en JPEG al 90 % (si ya mide 1080 × 1920, se guarda tal cual).\n\nCarta de varias páginas: la página 1 va en `file` y las demás en `pages` (un campo por página, máx. 5). Con `content` (formato estándar) la carta se podrá volver a editar con *Escribir carta*.",
             "body": {
               "mode": "formdata",
               "formdata": [
@@ -719,9 +727,23 @@
                 },
                 {
                   "key": "editorState",
-                  "value": "{\"version\":1,\"width\":1600,\"height\":1200,\"objects\":[{\"type\":\"IText\",\"text\":\"Feliz aniversario\",\"left\":800,\"top\":200,\"fontSize\":96,\"fill\":\"#2f4858\",\"fontFamily\":\"Dancing Script\",\"originX\":\"center\",\"originY\":\"center\"}]}",
+                  "value": "{\"version\":1,\"width\":1080,\"height\":1920,\"objects\":[{\"type\":\"IText\",\"text\":\"Feliz aniversario\",\"left\":540,\"top\":400,\"fontSize\":96,\"fill\":\"#2f4858\",\"fontFamily\":\"Dancing Script\",\"originX\":\"center\",\"originY\":\"center\"}]}",
                   "type": "text",
-                  "description": "Estado del editor en JSON para poder volver a editarla (opcional): `version` 1, `width` y `height` (≤ 4000) y `objects` (máx. 300; solo textos e imágenes en data:image/...;base64). Máx. 1,5 MB",
+                  "description": "Estado del editor en JSON para poder volver a editarla (opcional): `version` 1, `width` 1080 y `height` 1920, `fondo` opcional (ajuste, relleno, overlayColor, overlayOpacidad) y `objects` (máx. 300; solo textos e imágenes en data:image/...;base64). Máx. 1,5 MB",
+                  "disabled": true
+                },
+                {
+                  "key": "content",
+                  "value": "{\"version\":1,\"titulo\":\"Eres\",\"paginas\":[{\"estrofas\":[{\"encabezado\":\"Eres\",\"texto\":\"Primera estrofa...\"},{\"texto\":\"Segunda estrofa...\"}]}],\"fecha\":\"2026-09-21\",\"firma\":null,\"tema\":{\"fontTitulo\":\"DM Sans\",\"alineacion\":\"center\",\"overlayOpacidad\":0.3}}",
+                  "type": "text",
+                  "description": "Contenido en el formato estándar (opcional): version 1, titulo, paginas[].estrofas[] (encabezado opcional, texto), fecha YYYY-MM-DD, firma y tema (fontTitulo/fontCuerpo DM Sans o Lora, colores #RRGGBB, overlayOpacidad 0 o 0,25–0,35, alineacion center/left, ajusteFondo cover/contain). No junto con editorState",
+                  "disabled": true
+                },
+                {
+                  "key": "pages",
+                  "type": "file",
+                  "src": [],
+                  "description": "Página 2, 3… (opcional). Repite el campo una vez por página (máx. 5)",
                   "disabled": true
                 },
                 {
@@ -758,7 +780,7 @@
           ]
         },
         {
-          "name": "Estado del editor de una carta",
+          "name": "Volver a editar una carta (editor o contenido)",
           "request": {
             "method": "GET",
             "header": [],
@@ -767,7 +789,7 @@
               "host": ["{{baseUrl}}"],
               "path": ["api", "frames", "finalized", "{{frameId}}", "editor"]
             },
-            "description": "🔒 Solo el autor o un admin. Devuelve los datos básicos de la carta y `editorState` (objetos de Fabric.js) para volver a abrirla en el editor (`/mis-cartas/editor?cardId=`).\n\n`404` si la carta no se hizo con el editor o si su imagen se cambió después fuera de él. *Ver carta* indica al autor si tiene estado con `hasEditorState`."
+            "description": "🔒 Solo el autor o un admin. Devuelve los datos básicos de la carta y lo necesario para volver a editarla: `editorState` (objetos de Fabric.js, para `/mis-cartas/editor?cardId=`) o `content` (formato estándar, para `/mis-cartas/escribir?cardId=`). El otro llega como `null`.\n\n`404` si la carta no se hizo de ninguna de las dos formas o si su imagen se cambió después. *Ver carta* indica al autor `hasEditorState` y `hasContent`."
           },
           "response": []
         },
@@ -781,7 +803,7 @@
               "host": ["{{baseUrl}}"],
               "path": ["api", "frames", "finalized", "{{frameId}}"]
             },
-            "description": "🔒 Solo el autor o un admin. Todos los campos son opcionales: activa los que quieras cambiar.\n\nPara cambiar la imagen: activa `file` (subir archivo) **o** `url` (enlace https; el servidor guarda una copia), no los dos.\n\nSi la carta se hizo con el editor, cambiar la imagen sin enviar `editorState` borra su estado y ya no se podrá abrir en el editor.",
+            "description": "🔒 Solo el autor o un admin. Todos los campos son opcionales: activa los que quieras cambiar.\n\nPara cambiar la imagen: activa `file` (subir archivo) **o** `url` (enlace https; el servidor guarda una copia), no los dos.\n\nSi la carta se hizo con el editor, cambiar la imagen sin enviar `editorState` borra su estado y ya no se podrá abrir en el editor.\n\n**Formato estándar:** el servidor guarda la imagen en 1080 × 1920 (9:16), recortada al centro.\n\nTambién `content` y `pages` (sustituyen a las anteriores). Si cambias la imagen sin enviarlos, la carta pierde su contenido y queda con una sola página.",
             "body": {
               "mode": "formdata",
               "formdata": [
@@ -836,9 +858,23 @@
                 },
                 {
                   "key": "editorState",
-                  "value": "{\"version\":1,\"width\":1600,\"height\":1200,\"objects\":[{\"type\":\"IText\",\"text\":\"Feliz aniversario\",\"left\":800,\"top\":200,\"fontSize\":96,\"fill\":\"#2f4858\",\"fontFamily\":\"Dancing Script\",\"originX\":\"center\",\"originY\":\"center\"}]}",
+                  "value": "{\"version\":1,\"width\":1080,\"height\":1920,\"objects\":[{\"type\":\"IText\",\"text\":\"Feliz aniversario\",\"left\":540,\"top\":400,\"fontSize\":96,\"fill\":\"#2f4858\",\"fontFamily\":\"Dancing Script\",\"originX\":\"center\",\"originY\":\"center\"}]}",
                   "type": "text",
                   "description": "Nuevo estado del editor (mismo formato que al crear). Vacío lo borra. Si cambias la imagen sin enviarlo, se borra",
+                  "disabled": true
+                },
+                {
+                  "key": "content",
+                  "value": "{\"version\":1,\"titulo\":\"Eres\",\"paginas\":[{\"estrofas\":[{\"encabezado\":\"Eres\",\"texto\":\"Primera estrofa...\"},{\"texto\":\"Segunda estrofa...\"}]}],\"fecha\":\"2026-09-21\",\"firma\":null,\"tema\":{\"fontTitulo\":\"DM Sans\",\"alineacion\":\"center\",\"overlayOpacidad\":0.3}}",
+                  "type": "text",
+                  "description": "Nuevo contenido (mismo formato que al crear). Vacío lo borra",
+                  "disabled": true
+                },
+                {
+                  "key": "pages",
+                  "type": "file",
+                  "src": [],
+                  "description": "Nuevas páginas 2, 3… (sustituyen a las anteriores)",
                   "disabled": true
                 },
                 {
@@ -1295,7 +1331,7 @@
             "method": "GET",
             "header": [],
             "url": {
-              "raw": "{{baseUrl}}/api/pixabay?q=flores&type=illustration&page=1",
+              "raw": "{{baseUrl}}/api/pixabay?q=flores&type=illustration&orientation=vertical&page=1",
               "host": ["{{baseUrl}}"],
               "path": ["api", "pixabay"],
               "query": [
@@ -1308,6 +1344,11 @@
                   "key": "type",
                   "value": "illustration",
                   "description": "all, photo, illustration o vector"
+                },
+                {
+                  "key": "orientation",
+                  "value": "vertical",
+                  "description": "vertical (por defecto), all u horizontal. Los diseños se recortan a 9:16: las verticales quedan mejor"
                 },
                 {
                   "key": "page",

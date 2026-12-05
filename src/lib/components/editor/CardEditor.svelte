@@ -17,10 +17,33 @@
     type Draft,
     type EditorState,
   } from "./drafts.ts";
+  import {
+    AREA,
+    CARTA_HEIGHT,
+    CARTA_WIDTH,
+    CONTRASTE_MINIMO,
+    FECHA,
+    JPEG_QUALITY,
+    OVERLAY_MAX,
+    OVERLAY_MIN,
+    TEMA_POR_DEFECTO,
+    TEXTO_SOMBRA,
+    formatoFecha,
+    nombreArchivo,
+    slug,
+  } from "#lib/carta/formato.ts";
+  import {
+    cargarFondo,
+    cargarFuentes,
+    contraste,
+    pintarFondo,
+    type FondoOpciones,
+  } from "#lib/carta/render.ts";
 
-  // Editor de cartas con Fabric.js: diseño de fondo, textos con las fuentes de la app, pegatinas,
-  // imágenes propias, plantillas, capas, deshacer/rehacer y borradores. Guarda la carta (POST, o
-  // PUT si se está volviendo a editar una) con la imagen exportada y el estado del editor.
+  // Editor de cartas con Fabric.js en el formato estándar (docs/formato-cartas.md): lienzo de
+  // 1080 × 1920 con el diseño a sangre, overlay, guías del área útil, textos en DM Sans o Lora con
+  // sombra, pegatinas, imágenes propias, plantillas, capas, deshacer/rehacer y borradores. Guarda la
+  // carta (POST, o PUT si se está volviendo a editar una) con la imagen exportada y el estado del editor.
   interface Props {
     /** Diseño elegido de antemano (p. ej. desde ?designId= en la URL). */
     designId?: string;
@@ -38,19 +61,20 @@
     onsaved,
   }: Props = $props();
 
-  // Fuentes de app.css (@font-face) y dos genéricas.
+  // Fuentes del formato (app.css). Un texto de una carta antigua con otra fuente la conserva.
   const FONTS = [
-    { family: "Dancing", label: "Dancing Script" },
-    { family: "Apple", label: "Apple Chancery" },
-    { family: "Cursive", label: "Cedarville Cursive" },
-    { family: "Garamond", label: "Cormorant Garamond" },
-    { family: "Libre", label: "Libre Baskerville" },
-    { family: "Nunito", label: "Nunito" },
-    { family: "Georgia", label: "Georgia" },
-    { family: "Arial", label: "Arial" },
+    { family: "DM Sans", label: "DM Sans" },
+    { family: "Lora", label: "Lora (títulos)" },
   ];
-  /** Lado mayor del lienzo en píxeles reales (calidad de la carta exportada). */
-  const MAX_SIDE = 1600;
+  /** Ancho máximo del lienzo en pantalla: así la carta entera (9:16) cabe sin hacer scroll. */
+  const MAX_DISPLAY_WIDTH = 480;
+  /** Zona donde pueden ir los textos: el área útil y, abajo, hasta la línea de la fecha. */
+  const TEXT_ZONE = {
+    left: AREA.x,
+    top: AREA.y,
+    right: AREA.x + AREA.width,
+    bottom: CARTA_HEIGHT - FECHA.bottom,
+  };
   /** Lado mayor de las imágenes propias: van dentro del estado del editor como data URL. */
   const MAX_IMAGE_SIDE = 800;
   /** Límite del estado del editor que acepta el servidor (1,5 MB), con margen. */
@@ -65,6 +89,10 @@
   let canvas: Canvas | null = null;
   let canvasEl: HTMLCanvasElement;
   let wrapper: HTMLDivElement;
+  let stage: HTMLDivElement;
+  /** Imagen del diseño y el fondo ya pintado (imagen + overlay), para el contraste. */
+  let designImage: ImageBitmap | null = null;
+  let backgroundCanvas: HTMLCanvasElement | null = null;
   let imageInput: HTMLInputElement;
   let resizeObserver: ResizeObserver | null = null;
 
@@ -77,15 +105,24 @@
   // Texto seleccionado y sus propiedades (se reflejan en la barra de herramientas).
   let selected: IText | null = $state(null);
   let hasSelection = $state(false);
-  let font = $state("Dancing");
-  let color = $state("#2f4858");
-  let size = $state(64);
+  let font = $state("DM Sans");
+  let color = $state("#ffffff");
+  let size = $state(48);
   let bold = $state(false);
   let italic = $state(false);
   let align = $state("center");
 
   let layers: Layer[] = $state([]);
   let showStickers = $state(false);
+  let showGuides = $state(true);
+
+  // Fondo: ajuste de la imagen y overlay (van en el estado del editor).
+  let ajuste: FondoOpciones["ajuste"] = $state("cover");
+  let relleno = $state(TEMA_POR_DEFECTO.fondoRelleno);
+  let overlayColor = $state(TEMA_POR_DEFECTO.overlayColor);
+  let overlayOpacidad = $state(TEMA_POR_DEFECTO.overlayOpacidad);
+  let sinOverlay = $state(false);
+  let lowContrast: { label: string; ratio: number }[] = $state([]);
 
   // Historial para deshacer y rehacer: instantáneas JSON de los objetos (sin el fondo, que no
   // cambia y ocuparía mucho en memoria).
@@ -116,10 +153,18 @@
       canvas = new fabric.Canvas(canvasEl, {
         preserveObjectStacking: true,
         backgroundColor: "#ffffff",
+        width: CARTA_WIDTH,
+        height: CARTA_HEIGHT,
       });
+      canvas.on("object:moving", ({ target }) => keepInside(target));
+      canvas.on("object:scaling", ({ target }) => keepInside(target));
+      canvas.on("object:rotating", ({ target }) => keepInside(target));
       canvas.on("object:modified", snapshot);
       canvas.on("text:editing:exited", snapshot);
-      canvas.on("text:changed", refreshLayers);
+      canvas.on("text:changed", ({ target }) => {
+        keepInside(target);
+        refreshLayers();
+      });
       canvas.on("selection:created", syncSelection);
       canvas.on("selection:updated", syncSelection);
       canvas.on("selection:cleared", syncSelection);
@@ -127,12 +172,9 @@
       resizeObserver = new ResizeObserver(fitToWrapper);
       resizeObserver.observe(wrapper);
 
+      fitToWrapper();
       // Precarga de las fuentes para que el primer texto ya se mida bien.
-      await Promise.all(
-        FONTS.map((f) =>
-          document.fonts.load(`48px "${f.family}"`).catch(() => []),
-        ),
-      );
+      await cargarFuentes();
 
       const response = await apiFetch("/api/frames/designs");
       if (response.ok) designs = (await response.json()).frameDesigns;
@@ -147,15 +189,105 @@
     canvas?.dispose();
   });
 
-  /** El lienzo trabaja a tamaño real y se muestra escalado al ancho disponible (solo CSS). */
+  /** El lienzo trabaja a tamaño real (1080 × 1920) y se muestra escalado (solo CSS). */
   function fitToWrapper() {
     if (!canvas) return;
-    const width = Math.min(wrapper.clientWidth, canvas.getWidth());
-    const scale = width / canvas.getWidth();
+    const width = Math.min(wrapper.clientWidth, MAX_DISPLAY_WIDTH);
+    const height = (width * CARTA_HEIGHT) / CARTA_WIDTH;
     canvas.setDimensions(
-      { width: `${width}px`, height: `${canvas.getHeight() * scale}px` },
+      { width: `${width}px`, height: `${height}px` },
       { cssOnly: true },
     );
+    stage.style.width = `${width}px`;
+    stage.style.height = `${height}px`;
+  }
+
+  function fondoOpciones(): FondoOpciones {
+    return {
+      ajuste,
+      relleno,
+      overlayColor,
+      overlayOpacidad: sinOverlay ? 0 : overlayOpacidad,
+    };
+  }
+
+  /** Pinta el fondo (diseño a sangre o entero + overlay) en un lienzo auxiliar y lo pone de fondo. */
+  function applyBackground() {
+    if (!fabric || !canvas) return;
+    const offscreen = document.createElement("canvas");
+    offscreen.width = CARTA_WIDTH;
+    offscreen.height = CARTA_HEIGHT;
+    pintarFondo(offscreen.getContext("2d")!, designImage, fondoOpciones());
+    backgroundCanvas = offscreen;
+    canvas.backgroundImage = new fabric.FabricImage(offscreen, {
+      originX: "left",
+      originY: "top",
+      left: 0,
+      top: 0,
+      selectable: false,
+      evented: false,
+    });
+    canvas.requestRenderAll();
+    checkContrast();
+  }
+
+  function onBackgroundChange() {
+    applyBackground();
+    scheduleDraftSave();
+  }
+
+  /** Los textos no pueden salir del área útil (ni bajar de la línea de la fecha). */
+  function keepInside(object: FabricObject | undefined) {
+    if (!object || !isText(object)) return;
+    object.setCoords();
+    let box = object.getBoundingRect();
+    const maxWidth = TEXT_ZONE.right - TEXT_ZONE.left;
+    const maxHeight = TEXT_ZONE.bottom - TEXT_ZONE.top;
+    if (box.width > maxWidth || box.height > maxHeight) {
+      const factor = Math.min(maxWidth / box.width, maxHeight / box.height);
+      object.set({
+        scaleX: object.scaleX * factor,
+        scaleY: object.scaleY * factor,
+      });
+      object.setCoords();
+      box = object.getBoundingRect();
+    }
+    let dx = 0;
+    let dy = 0;
+    if (box.left < TEXT_ZONE.left) dx = TEXT_ZONE.left - box.left;
+    else if (box.left + box.width > TEXT_ZONE.right)
+      dx = TEXT_ZONE.right - box.left - box.width;
+    if (box.top < TEXT_ZONE.top) dy = TEXT_ZONE.top - box.top;
+    else if (box.top + box.height > TEXT_ZONE.bottom)
+      dy = TEXT_ZONE.bottom - box.top - box.height;
+    if (dx || dy) {
+      object.set({ left: object.left + dx, top: object.top + dy });
+      object.setCoords();
+    }
+  }
+
+  /** Contraste de cada texto con el fondo que tiene detrás (WCAG AA: 4,5:1). */
+  function checkContrast() {
+    if (!canvas || !backgroundCanvas) return;
+    const result: { label: string; ratio: number }[] = [];
+    for (const object of canvas.getObjects()) {
+      if (!isText(object) || !object.visible) continue;
+      const fill = String(object.fill);
+      if (!/^#[0-9a-f]{6}$/i.test(fill)) continue;
+      const box = object.getBoundingRect();
+      const x = Math.max(0, Math.floor(box.left));
+      const y = Math.max(0, Math.floor(box.top));
+      const zona = {
+        x,
+        y,
+        width: Math.max(1, Math.min(CARTA_WIDTH - x, Math.ceil(box.width))),
+        height: Math.max(1, Math.min(CARTA_HEIGHT - y, Math.ceil(box.height))),
+      };
+      const ratio = contraste(backgroundCanvas, fill, zona);
+      if (ratio < CONTRASTE_MINIMO)
+        result.push({ label: labelOf(object), ratio });
+    }
+    lowContrast = result;
   }
 
   async function loadDesign(id: string) {
@@ -165,41 +297,9 @@
     try {
       // La imagen se pide a nuestro dominio (?inline=1): con una imagen de otro origen sin CORS,
       // el lienzo no se podría exportar.
-      const response = await fetch(`/api/frames/designs/${id}/image?inline=1`);
-      if (!response.ok) throw new Error(await readApiError(response));
-      const objectUrl = URL.createObjectURL(await response.blob());
-      try {
-        const image = await fabric.FabricImage.fromURL(objectUrl);
-        const scale = Math.min(
-          1,
-          MAX_SIDE / Math.max(image.width, image.height),
-        );
-        const width = Math.round(image.width * scale);
-        const height = Math.round(image.height * scale);
-        // La imagen se pinta en un lienzo auxiliar al tamaño final: así el fondo no depende del
-        // objectURL (que se libera) y no hace falta escalarlo.
-        const element = image.getElement() as HTMLImageElement;
-        const offscreen = document.createElement("canvas");
-        offscreen.width = width;
-        offscreen.height = height;
-        offscreen.getContext("2d")!.drawImage(element, 0, 0, width, height);
-        const background = new fabric.FabricImage(offscreen, {
-          originX: "left",
-          originY: "top",
-          left: 0,
-          top: 0,
-          selectable: false,
-          evented: false,
-        });
-
-        canvas.setDimensions({ width, height });
-        canvas.backgroundImage = background;
-        fitToWrapper();
-        canvas.requestRenderAll();
-        resetHistory();
-      } finally {
-        URL.revokeObjectURL(objectUrl);
-      }
+      designImage = await cargarFondo(id);
+      applyBackground();
+      resetHistory();
     } catch (e) {
       editorError = `No se pudo cargar el diseño: ${(e as Error).message}`;
     } finally {
@@ -226,13 +326,16 @@
     }
   }
 
-  /** Coloca los objetos de un estado guardado, escalados si el lienzo tiene otro tamaño. */
+  /**
+   * Coloca los objetos de un estado guardado. Los de cartas o borradores anteriores al formato
+   * (lienzo de otro tamaño) se escalan al ancho de 1080 y los textos se meten en el área útil.
+   */
   async function loadState(state: EditorState) {
     if (!fabric || !canvas) return;
     const objects = await fabric.util.enlivenObjects<FabricObject>(
       state.objects,
     );
-    const scale = canvas.getWidth() / state.width;
+    const scale = CARTA_WIDTH / state.width;
     if (Math.abs(scale - 1) > 0.001) {
       for (const object of objects) {
         object.set({
@@ -244,9 +347,18 @@
         object.setCoords();
       }
     }
+    if (state.fondo) {
+      ({ ajuste, relleno, overlayColor } = state.fondo);
+      sinOverlay = state.fondo.overlayOpacidad === 0;
+      overlayOpacidad = sinOverlay
+        ? TEMA_POR_DEFECTO.overlayOpacidad
+        : state.fondo.overlayOpacidad;
+      applyBackground();
+    }
     canvas.discardActiveObject();
     canvas.remove(...canvas.getObjects());
     canvas.add(...objects);
+    for (const object of objects) keepInside(object);
     canvas.requestRenderAll();
     resetHistory();
   }
@@ -323,6 +435,16 @@
     snapshot();
   }
 
+  /** Sombra del formato: `0 2px 8px rgba(0,0,0,.35)`. */
+  function textShadow() {
+    return new fabric!.Shadow({
+      color: TEXTO_SOMBRA.color,
+      blur: TEXTO_SOMBRA.blur,
+      offsetX: TEXTO_SOMBRA.offsetX,
+      offsetY: TEXTO_SOMBRA.offsetY,
+    });
+  }
+
   function addText() {
     if (!fabric || !canvas) return;
     const text = new fabric.IText("Escribe aquí", {
@@ -331,7 +453,9 @@
       fill: color,
       fontWeight: bold ? "bold" : "normal",
       fontStyle: italic ? "italic" : "normal",
-      fontSize: Math.round((size * canvas.getWidth()) / 1000) || size,
+      fontSize: size,
+      lineHeight: 1.35,
+      shadow: textShadow(),
     });
     place(text);
     text.enterEditing();
@@ -394,26 +518,33 @@
     )
       return;
 
-    const width = canvas.getWidth();
-    const height = canvas.getHeight();
+    await cargarFuentes();
     canvas.discardActiveObject();
     canvas.remove(...canvas.getObjects());
     for (const item of template.items) {
       const options = {
-        left: item.x * width,
-        top: item.y * height,
-        originX: "center" as const,
-        originY: "center" as const,
-        fontSize: Math.round(item.size * width),
-        fontFamily: item.font,
-        fill: item.color,
-        textAlign: item.align,
+        left: item.left,
+        top: item.top,
+        originX: item.originX ?? ("center" as const),
+        originY: item.originY ?? ("center" as const),
+        fontSize: item.size,
+        fontFamily: item.sticker ? "Arial" : item.font,
+        fontWeight: item.weight ?? 400,
+        lineHeight: item.lineHeight ?? 1.35,
+        fill: item.color ?? "#ffffff",
+        textAlign: item.align ?? "center",
+        ...(item.sticker ? {} : { shadow: textShadow() }),
       };
+      const text = item.text.replace(
+        "{fecha}",
+        formatoFecha(new Date().toISOString().slice(0, 10)),
+      );
       const object = item.sticker
-        ? new fabric.Text(item.text, options)
-        : new fabric.IText(item.text, options);
+        ? new fabric.Text(text, options)
+        : new fabric.IText(text, options);
       if (item.sticker) (object as Tagged).layerName = `Pegatina ${item.text}`;
       canvas.add(object);
+      keepInside(object);
     }
     canvas.requestRenderAll();
     snapshot();
@@ -425,7 +556,7 @@
       await document.fonts.load(`48px "${changes.fontFamily}"`).catch(() => []);
     }
     selected.set(changes);
-    selected.setCoords();
+    keepInside(selected);
     canvas.requestRenderAll();
     snapshot();
   }
@@ -494,8 +625,9 @@
   function currentState(): EditorState {
     return {
       version: 1,
-      width: canvas?.getWidth() ?? 0,
-      height: canvas?.getHeight() ?? 0,
+      width: CARTA_WIDTH,
+      height: CARTA_HEIGHT,
+      fondo: fondoOpciones(),
       objects: serializeObjects(),
     };
   }
@@ -503,6 +635,7 @@
   function snapshot() {
     if (!canvas || restoring) return;
     refreshLayers();
+    checkContrast();
     const state = JSON.stringify(serializeObjects());
     if (state === history[historyIndex]) return;
     history = history.slice(0, historyIndex + 1);
@@ -532,6 +665,7 @@
       canvas.requestRenderAll();
       historyIndex = index;
       syncSelection();
+      checkContrast();
     } finally {
       restoring = false;
     }
@@ -587,13 +721,17 @@
     if (!canvas) throw new Error("El editor no está listo");
     canvas.discardActiveObject();
     canvas.requestRenderAll();
-    return canvas.toDataURL({ format, quality: 0.92, multiplier: 1 });
+    // El lienzo ya mide 1080 × 1920: se exporta a tamaño real aunque se vea más pequeño.
+    return canvas.toDataURL({ format, quality: JPEG_QUALITY, multiplier: 1 });
   }
 
   function downloadPng() {
     const link = document.createElement("a");
     link.href = exportDataUrl("png");
-    link.download = `${name.trim() || "carta"}.png`;
+    link.download = nombreArchivo(
+      editingCardId || slug(name),
+      new Date().toISOString().slice(0, 10),
+    );
     link.click();
   }
 
@@ -617,6 +755,13 @@
         return;
       editorState = "";
     }
+    if (
+      lowContrast.length > 0 &&
+      !confirm(
+        `Hay textos con poco contraste con el fondo (mínimo ${CONTRASTE_MINIMO}:1) que pueden leerse mal. ¿Guardar igualmente?`,
+      )
+    )
+      return;
 
     saving = true;
     try {
@@ -629,6 +774,8 @@
       form.set("createdForId", createdForId);
       form.set("isPublic", String(isPublic));
       form.set("editorState", editorState);
+      // Al volver a guardar, el estado del editor sustituye a un posible contenido de «Escribir carta».
+      if (editingCardId) form.set("content", "");
       if (track.trim()) form.set("trackId", track.trim());
 
       const response = await apiFetch(
@@ -749,6 +896,9 @@
           >{f.label}</option
         >
       {/each}
+      {#if !FONTS.some((f) => f.family === font)}
+        <option value={font}>{font} (antigua)</option>
+      {/if}
     </select>
     <input
       type="color"
@@ -757,11 +907,11 @@
       aria-label="Color del texto"
     />
     <label class="size">
-      <span>Tamaño</span>
+      <span>Tamaño {size} px</span>
       <input
         type="range"
-        min="12"
-        max="240"
+        min="36"
+        max="88"
         bind:value={size}
         onchange={() => applyStyle({ fontSize: size })}
         aria-label="Tamaño del texto"
@@ -798,6 +948,57 @@
     </select>
   </div>
 
+  <div class="toolbar" role="toolbar" aria-label="Fondo">
+    <select
+      bind:value={ajuste}
+      onchange={onBackgroundChange}
+      aria-label="Ajuste del fondo"
+    >
+      <option value="cover">Fondo a sangre (recorta)</option>
+      <option value="contain">Fondo entero (con relleno)</option>
+    </select>
+    {#if ajuste === "contain"}
+      <input
+        type="color"
+        bind:value={relleno}
+        onchange={onBackgroundChange}
+        aria-label="Color de relleno"
+      />
+    {/if}
+    <input
+      type="color"
+      bind:value={overlayColor}
+      onchange={onBackgroundChange}
+      disabled={sinOverlay}
+      aria-label="Color del overlay"
+    />
+    <label class="size">
+      <span>Overlay {Math.round(overlayOpacidad * 100)} %</span>
+      <input
+        type="range"
+        min={OVERLAY_MIN}
+        max={OVERLAY_MAX}
+        step="0.01"
+        bind:value={overlayOpacidad}
+        onchange={onBackgroundChange}
+        disabled={sinOverlay}
+        aria-label="Opacidad del overlay"
+      />
+    </label>
+    <label class="size">
+      <input
+        type="checkbox"
+        bind:checked={sinOverlay}
+        onchange={onBackgroundChange}
+      />
+      <span>Sin overlay</span>
+    </label>
+    <label class="size">
+      <input type="checkbox" bind:checked={showGuides} />
+      <span>Guías</span>
+    </label>
+  </div>
+
   <div class="toolbar" role="toolbar" aria-label="Edición">
     <button type="button" onclick={removeSelected} disabled={!hasSelection}
       >Borrar</button
@@ -813,7 +1014,14 @@
   </div>
 
   <div class="canvas-wrapper" bind:this={wrapper}>
-    <canvas bind:this={canvasEl}></canvas>
+    <div class="stage" bind:this={stage}>
+      <canvas bind:this={canvasEl}></canvas>
+      {#if showGuides}
+        <!-- Área útil de texto (920 × 1560) y línea de la fecha; no salen en la imagen. -->
+        <div class="guide area" aria-hidden="true"></div>
+        <div class="guide fecha" aria-hidden="true"></div>
+      {/if}
+    </div>
     {#if !designId}
       <p class="placeholder">Elige un diseño para empezar</p>
     {:else if loadingDesign}
@@ -821,10 +1029,16 @@
     {/if}
   </div>
   <small class="hint"
-    >Doble clic en un texto para editarlo. Arrastra para mover y usa las
-    esquinas para girar o cambiar el tamaño. Los cambios se guardan como
-    borrador en este navegador.</small
+    >Carta de 1080 × 1920 (9:16). Doble clic en un texto para editarlo. Los
+    textos se quedan dentro de las guías (márgenes de 80 px y zonas seguras).
+    Los cambios se guardan como borrador en este navegador.</small
   >
+  {#each lowContrast as item (item.label)}
+    <small class="text-center text-red-500"
+      >Poco contraste en {item.label} ({item.ratio.toFixed(1)}:1, mínimo {CONTRASTE_MINIMO}:1):
+      sube el overlay o cambia el color.</small
+    >
+  {/each}
   {#if editorError}
     <p class="text-center text-red-500">{editorError}</p>
   {/if}
@@ -975,6 +1189,34 @@
     border: 1px dashed #2f4858;
     border-radius: 8px;
     overflow: hidden;
+  }
+
+  .stage {
+    position: relative;
+  }
+
+  .guide {
+    position: absolute;
+    pointer-events: none;
+    z-index: 2;
+  }
+
+  /* 80/1080, 160/1920, 920/1080 y 1560/1920 */
+  .guide.area {
+    left: 7.407%;
+    top: 8.333%;
+    width: 85.185%;
+    height: 81.25%;
+    outline: 1px dashed rgba(255, 255, 255, 0.8);
+    box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.35);
+  }
+
+  /* Línea de la fecha: 120 px sobre el borde inferior */
+  .guide.fecha {
+    left: 7.407%;
+    width: 85.185%;
+    top: 93.75%;
+    border-top: 1px dotted rgba(255, 255, 255, 0.8);
   }
 
   .placeholder {

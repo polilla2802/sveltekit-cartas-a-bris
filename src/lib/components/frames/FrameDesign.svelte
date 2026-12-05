@@ -39,9 +39,10 @@
         />
       {/if}
 
+      <!-- Formato estándar: el diseño se ve en 9:16 a sangre, como quedará en la carta. -->
       <a href={frameDesign.url} class="frame-link"
         ><img
-          class="w-full h-auto"
+          class="w-full aspect-[9/16] object-cover"
           src={frameDesign.url}
           alt="Frame"
           loading="lazy"
@@ -65,7 +66,7 @@
 
       <div class="absolute bottom-0 half-image-vertical">
         <img
-          class="w-full h-auto"
+          class="w-full aspect-[9/16] object-cover"
           src={frameDesign.url}
           alt="Design"
           loading="lazy"

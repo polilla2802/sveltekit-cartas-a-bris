@@ -147,6 +147,9 @@
       referrerpolicy="no-referrer"
       onerror={() => (urlPreviewFailed = true)}
     />
+    <small
+      >Así quedará: se guarda en 1080 × 1920 (9:16), recortada al centro.</small
+    >
   {:else if mode === "url" && urlPreview && urlPreviewFailed}
     <small
       >No se puede mostrar la vista previa, pero el servidor intentará
@@ -202,10 +205,12 @@
     line-height: 1.3;
   }
 
+  /* Formato estándar: la imagen se guarda en 9:16 recortada al centro (cover), como se ve aquí. */
   .preview {
-    max-height: 260px;
-    width: 100%;
-    object-fit: contain;
+    height: 260px;
+    aspect-ratio: 9 / 16;
+    object-fit: cover;
+    align-self: center;
     border-radius: 8px;
   }
 </style>

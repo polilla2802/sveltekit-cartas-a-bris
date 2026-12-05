@@ -10,6 +10,7 @@
   }
 
   let { frameFinalized, baseUrl, isSingle = false, qrCode }: Props = $props();
+  const pageCount = $derived(1 + (frameFinalized.extraPageUrls?.length ?? 0));
 
   let audio: HTMLAudioElement;
 
@@ -43,10 +44,21 @@
         ><img
           class="w-full h-auto"
           src={frameFinalized.url}
-          alt="Frame"
+          alt={pageCount > 1 ? `Página 1 de ${pageCount}` : "Frame"}
           loading="lazy"
         /></a
       >
+      <!-- Cartas de varias páginas: el resto de páginas, debajo. -->
+      {#each frameFinalized.extraPageUrls ?? [] as pageUrl, i (pageUrl)}
+        <a href={pageUrl} class="frame-link extra-page"
+          ><img
+            class="w-full h-auto"
+            src={pageUrl}
+            alt={`Página ${i + 2} de ${pageCount}`}
+            loading="lazy"
+          /></a
+        >
+      {/each}
     </div>
   {:else}
     <a
@@ -63,8 +75,9 @@
         />
       {/if}
       <div class="absolute bottom-0 half-image-vertical">
+        <!-- 9:16 como el formato estándar, para que todas las cartas se vean iguales en las listas. -->
         <img
-          class="w-full h-auto"
+          class="w-full aspect-[9/16] object-cover"
           src={frameFinalized.url}
           alt="Frame"
           loading="lazy"
@@ -110,3 +123,10 @@
     </div>
   {/if}
 {/if}
+
+<style>
+  .extra-page {
+    display: block;
+    margin-top: 16px;
+  }
+</style>

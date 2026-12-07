@@ -638,7 +638,7 @@
                 }
               ]
             },
-            "description": "🌐 Si es pública. Si es privada y no eres autor ni destinatario → 403. Respuesta: `{ frameFinalized }`.\n\nActiva `k` para probar el enlace secreto (sin token de sesión: pon *No Auth* en la pestaña Authorization).\n\nAl autor también le devuelve `hasEditorState` (se puede abrir en el editor) y `hasContent` (se puede editar con *Escribir carta*). Todas las respuestas traen `extraPageUrls` (páginas 2, 3…)."
+            "description": "🌐 Si es pública. Si es privada y no eres autor ni destinatario → 403. Respuesta: `{ frameFinalized }`.\n\nActiva `k` para probar el enlace secreto (sin token de sesión: pon *No Auth* en la pestaña Authorization).\n\nAl autor también le devuelve `hasContent` (se puede editar con *Escribir carta*). Todas las respuestas traen `extraPageUrls` (páginas 2, 3…)."
           }
         },
         {
@@ -673,7 +673,7 @@
               "host": ["{{baseUrl}}"],
               "path": ["api", "frames", "finalized"]
             },
-            "description": "👤 Requiere sesión. El autor eres tú. Guarda el id creada en `frameId`.\n\nAntes: obtén el token, elige `designId` y pon el id del destinatario en `recipientId`.\n\nLa imagen se envía con `file` (archivo) **o** con `url` (enlace https a una imagen de otra web, de la que el servidor guarda una copia), no con los dos.\n\n**Formato estándar:** el servidor guarda la imagen en 1080 × 1920 (9:16), recortada al centro y en JPEG al 90 % (si ya mide 1080 × 1920, se guarda tal cual).\n\nCarta de varias páginas: la página 1 va en `file` y las demás en `pages` (un campo por página, máx. 5). Con `content` (formato estándar) la carta se podrá volver a editar con *Escribir carta*.",
+            "description": "👤 Requiere sesión. El autor eres tú. Guarda el id creada en `frameId`.\n\nAntes: obtén el token, elige `designId` y pon el id del destinatario en `recipientId`.\n\nLa imagen se envía con `file` (archivo) **o** con `url` (enlace https a una imagen de otra web, de la que el servidor guarda una copia), no con los dos.\n\n**Formato estándar:** el servidor guarda la imagen en 1080 × 1920 (9:16), recortada al centro y en JPEG al 90 % (si ya mide 1080 × 1920, se guarda tal cual).\n\nCarta de varias páginas: la página 1 va en `file` y las demás en `pages` (un campo por página, máx. 5). Con `content` (formato estándar, versión 2) la carta se podrá volver a editar con *Escribir carta*.",
             "body": {
               "mode": "formdata",
               "formdata": [
@@ -726,17 +726,10 @@
                   "disabled": true
                 },
                 {
-                  "key": "editorState",
-                  "value": "{\"version\":1,\"width\":1080,\"height\":1920,\"objects\":[{\"type\":\"IText\",\"text\":\"Feliz aniversario\",\"left\":540,\"top\":400,\"fontSize\":96,\"fill\":\"#2f4858\",\"fontFamily\":\"Dancing Script\",\"originX\":\"center\",\"originY\":\"center\"}]}",
-                  "type": "text",
-                  "description": "Estado del editor en JSON para poder volver a editarla (opcional): `version` 1, `width` 1080 y `height` 1920, `fondo` opcional (ajuste, relleno, overlayColor, overlayOpacidad) y `objects` (máx. 300; solo textos e imágenes en data:image/...;base64). Máx. 1,5 MB",
-                  "disabled": true
-                },
-                {
                   "key": "content",
-                  "value": "{\"version\":1,\"titulo\":\"Eres\",\"paginas\":[{\"estrofas\":[{\"encabezado\":\"Eres\",\"texto\":\"Primera estrofa...\"},{\"texto\":\"Segunda estrofa...\"}]}],\"fecha\":\"2026-09-21\",\"firma\":null,\"tema\":{\"fontTitulo\":\"DM Sans\",\"alineacion\":\"center\",\"overlayOpacidad\":0.3}}",
+                  "value": "{\"version\":2,\"autor\":\"De tu novio José\",\"titulo\":\"Para Bris\",\"estrofas\":[{\"encabezado\":\"Hasta el último minuto\",\"texto\":\"Primera estrofa...\"},{\"texto\":\"Segunda estrofa...\"}],\"fecha\":\"2024-05-09\",\"tema\":{\"overlayOpacidad\":0,\"ajusteFondo\":\"cover\"},\"componentes\":{\"titulo\":{\"x\":540,\"y\":290,\"size\":112,\"color\":\"#1f1f1f\"},\"contenido\":{\"x\":540,\"y\":500,\"size\":null,\"color\":\"#5f5f5f\"}}}",
                   "type": "text",
-                  "description": "Contenido en el formato estándar (opcional): version 1, titulo, paginas[].estrofas[] (encabezado opcional, texto), fecha YYYY-MM-DD, firma y tema (fontTitulo/fontCuerpo DM Sans o Lora, colores #RRGGBB, overlayOpacidad 0 o 0,25–0,35, alineacion center/left, ajusteFondo cover/contain). No junto con editorState",
+                  "description": "Contenido en el formato estándar, versión 2 (opcional): autor (opcional), titulo, estrofas[] (encabezado opcional, texto), fecha YYYY-MM-DD, tema (overlayColor y fondoRelleno #RRGGBB, overlayOpacidad 0–0,6, ajusteFondo cover/contain) y componentes (autor, titulo, contenido y fecha: x 0–1080, y 0–1920, size en su rango —null = automático, solo en contenido— y color #RRGGBB). Ver docs/formato-cartas.md",
                   "disabled": true
                 },
                 {
@@ -780,7 +773,7 @@
           ]
         },
         {
-          "name": "Volver a editar una carta (editor o contenido)",
+          "name": "Volver a editar una carta (contenido)",
           "request": {
             "method": "GET",
             "header": [],
@@ -789,7 +782,7 @@
               "host": ["{{baseUrl}}"],
               "path": ["api", "frames", "finalized", "{{frameId}}", "editor"]
             },
-            "description": "🔒 Solo el autor o un admin. Devuelve los datos básicos de la carta y lo necesario para volver a editarla: `editorState` (objetos de Fabric.js, para `/mis-cartas/editor?cardId=`) o `content` (formato estándar, para `/mis-cartas/escribir?cardId=`). El otro llega como `null`.\n\n`404` si la carta no se hizo de ninguna de las dos formas o si su imagen se cambió después. *Ver carta* indica al autor `hasEditorState` y `hasContent`."
+            "description": "🔒 Solo el autor o un admin. Devuelve los datos básicos de la carta y su `content` (formato estándar, para `/mis-cartas/escribir?cardId=`).\n\n`404` si la carta no tiene contenido: se subió como imagen, se hizo con el antiguo editor libre o su imagen se cambió después. *Ver carta* indica al autor `hasContent`."
           },
           "response": []
         },
@@ -803,7 +796,7 @@
               "host": ["{{baseUrl}}"],
               "path": ["api", "frames", "finalized", "{{frameId}}"]
             },
-            "description": "🔒 Solo el autor o un admin. Todos los campos son opcionales: activa los que quieras cambiar.\n\nPara cambiar la imagen: activa `file` (subir archivo) **o** `url` (enlace https; el servidor guarda una copia), no los dos.\n\nSi la carta se hizo con el editor, cambiar la imagen sin enviar `editorState` borra su estado y ya no se podrá abrir en el editor.\n\n**Formato estándar:** el servidor guarda la imagen en 1080 × 1920 (9:16), recortada al centro.\n\nTambién `content` y `pages` (sustituyen a las anteriores). Si cambias la imagen sin enviarlos, la carta pierde su contenido y queda con una sola página.",
+            "description": "🔒 Solo el autor o un admin. Todos los campos son opcionales: activa los que quieras cambiar.\n\nPara cambiar la imagen: activa `file` (subir archivo) **o** `url` (enlace https; el servidor guarda una copia), no los dos.\n\n**Formato estándar:** el servidor guarda la imagen en 1080 × 1920 (9:16), recortada al centro.\n\nTambién `content` y `pages` (sustituyen a las anteriores). Si cambias la imagen sin enviarlos, la carta pierde su contenido y queda con una sola página. `editorState` (del antiguo editor libre) solo se acepta vacío, para borrarlo.",
             "body": {
               "mode": "formdata",
               "formdata": [
@@ -858,16 +851,16 @@
                 },
                 {
                   "key": "editorState",
-                  "value": "{\"version\":1,\"width\":1080,\"height\":1920,\"objects\":[{\"type\":\"IText\",\"text\":\"Feliz aniversario\",\"left\":540,\"top\":400,\"fontSize\":96,\"fill\":\"#2f4858\",\"fontFamily\":\"Dancing Script\",\"originX\":\"center\",\"originY\":\"center\"}]}",
+                  "value": "",
                   "type": "text",
-                  "description": "Nuevo estado del editor (mismo formato que al crear). Vacío lo borra. Si cambias la imagen sin enviarlo, se borra",
+                  "description": "Solo vacío: borra el estado del antiguo editor libre (ya no se acepta uno nuevo)",
                   "disabled": true
                 },
                 {
                   "key": "content",
-                  "value": "{\"version\":1,\"titulo\":\"Eres\",\"paginas\":[{\"estrofas\":[{\"encabezado\":\"Eres\",\"texto\":\"Primera estrofa...\"},{\"texto\":\"Segunda estrofa...\"}]}],\"fecha\":\"2026-09-21\",\"firma\":null,\"tema\":{\"fontTitulo\":\"DM Sans\",\"alineacion\":\"center\",\"overlayOpacidad\":0.3}}",
+                  "value": "{\"version\":2,\"autor\":\"De tu novio José\",\"titulo\":\"Para Bris\",\"estrofas\":[{\"encabezado\":\"Hasta el último minuto\",\"texto\":\"Primera estrofa...\"},{\"texto\":\"Segunda estrofa...\"}],\"fecha\":\"2024-05-09\",\"tema\":{\"overlayOpacidad\":0,\"ajusteFondo\":\"cover\"},\"componentes\":{\"titulo\":{\"x\":540,\"y\":290,\"size\":112,\"color\":\"#1f1f1f\"},\"contenido\":{\"x\":540,\"y\":500,\"size\":null,\"color\":\"#5f5f5f\"}}}",
                   "type": "text",
-                  "description": "Nuevo contenido (mismo formato que al crear). Vacío lo borra",
+                  "description": "Contenido en el formato estándar, versión 2 (opcional): autor (opcional), titulo, estrofas[] (encabezado opcional, texto), fecha YYYY-MM-DD, tema (overlayColor y fondoRelleno #RRGGBB, overlayOpacidad 0–0,6, ajusteFondo cover/contain) y componentes (autor, titulo, contenido y fecha: x 0–1080, y 0–1920, size en su rango —null = automático, solo en contenido— y color #RRGGBB). Ver docs/formato-cartas.md. Vacío lo borra",
                   "disabled": true
                 },
                 {

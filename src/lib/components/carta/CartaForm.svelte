@@ -1,37 +1,45 @@
 <script lang="ts">
+  import Icon from "@iconify/svelte";
   import { onDestroy, onMount, tick } from "svelte";
   import { apiFetch, readApiError } from "#lib/api.ts";
   import UserPicker from "#lib/components/forms/UserPicker.svelte";
   import type { FrameDesign, FrameFinalized } from "#lib/types/frame.ts";
   import {
+    CARTA_HEIGHT,
+    CARTA_WIDTH,
+    COMPONENTE,
     CONTRASTE_MINIMO,
-    CUERPO,
-    FUENTES_TITULO,
     LIMITES,
-    OVERLAY_MAX,
-    OVERLAY_MIN,
     TEMA_POR_DEFECTO,
+    VELO_MAX,
+    aVersion2,
+    estilosCompletos,
+    estilosPorDefecto,
     nombreArchivo,
     slug,
     type CartaContenido,
-    type Pagina,
+    type ComponenteId,
+    type Estrofa,
+    type EstiloComponente,
     type TemaCarta,
   } from "#lib/carta/formato.ts";
   import {
     cargarFondo,
     cargarFuentes,
-    contraste,
+    contrastes,
     descargarPng,
     dibujarPagina,
     exportarJpeg,
     maquetar,
     pintarFondo,
+    type Caja,
     type Maquetacion,
   } from "#lib/carta/render.ts";
 
-  // «Escribir carta»: título, estrofas, fecha o firma y estilo. La carta se maqueta con el formato
-  // estándar (docs/formato-cartas.md), se exporta una imagen 1080 × 1920 por página y se guarda junto
-  // con su contenido, para poder volver a editarla.
+  // «Escribir carta»: autor, título, contenido y fecha en las posiciones del formato estándar
+  // (docs/formato-cartas.md). Al elegir un texto en la carta se cambia su tamaño y su color, y con su
+  // indicador se mueve. Se exporta una imagen 1080 × 1920 por página y se guarda junto con el
+  // contenido, para poder volver a editarla.
   interface Props {
     designId?: string;
     /** Carta hecha con este formulario que se vuelve a abrir (?cardId=). */
@@ -48,13 +56,16 @@
     onsaved,
   }: Props = $props();
 
+  type Estilos = Record<ComponenteId, EstiloComponente>;
   interface Borrador {
+    version: 2;
     designId: string;
+    autor: string;
     titulo: string;
-    paginas: Pagina[];
+    estrofas: Estrofa[];
     fecha: string;
-    firma: string;
     tema: Required<TemaCarta>;
+    componentes: Estilos;
     form: {
       name: string;
       createdForId: string;
@@ -63,6 +74,18 @@
     };
   }
   const draftKey = `cartas-a-bris:carta-draft:${uid}`;
+  /** Orden de las capas: el contenido (la caja más grande) debajo, para poder elegir los demás. */
+  const CAPAS: ComponenteId[] = ["contenido", "autor", "titulo", "fecha"];
+  /** Distancia (px de la carta) a la que un texto se pega al centro al arrastrarlo. */
+  const IMAN = 12;
+
+  function hoy() {
+    const d = new Date();
+    const pad = (n: number) => String(n).padStart(2, "0");
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  }
+  const clamp = (n: number, min: number, max: number) =>
+    Math.min(max, Math.max(min, n));
 
   let designs: FrameDesign[] = $state([]);
   let designId = $state(initialDesignId);
@@ -72,12 +95,15 @@
   let loadError: string | undefined = $state();
   let ready = $state(false);
 
+  let autor = $state("");
   let titulo = $state("");
-  let paginas: Pagina[] = $state([{ estrofas: [{ texto: "" }] }]);
-  let fecha = $state(new Date().toISOString().slice(0, 10));
-  let firma = $state("");
+  let estrofas: Estrofa[] = $state([{ encabezado: "", texto: "" }]);
+  let fecha = $state(hoy());
   let tema: Required<TemaCarta> = $state({ ...TEMA_POR_DEFECTO });
-  let sinOverlay = $state(false);
+  let estilos: Estilos = $state(estilosPorDefecto());
+  let seleccionado: ComponenteId | null = $state(null);
+  let arrastrando: ComponenteId | null = $state(null);
+  let guia = $state(false);
 
   let name = $state("");
   let createdForId = $state("");
@@ -88,15 +114,30 @@
   let saveError: string | undefined = $state();
 
   let maquetacion: Maquetacion | null = $state.raw(null);
-  let contrasteActual: number | null = $state(null);
-  let previews: HTMLCanvasElement[] = $state([]);
+  /** Textos con poco contraste con el fondo y su contraste. */
+  let bajoContraste: [ComponenteId, number][] = $state([]);
+  let canvases: HTMLCanvasElement[] = $state([]);
   let pendingDraft: Borrador | null = $state(null);
 
-  const measure = () => document.createElement("canvas").getContext("2d")!;
-  let renderTimer: ReturnType<typeof setTimeout> | undefined;
+  let medidorCtx: CanvasRenderingContext2D | null = null;
+  const medidor = () =>
+    (medidorCtx ??= document.createElement("canvas").getContext("2d")!);
+  let frame = 0;
   let draftTimer: ReturnType<typeof setTimeout> | undefined;
+  let contrasteTimer: ReturnType<typeof setTimeout> | undefined;
+  let arrastre: {
+    id: ComponenteId;
+    pointerId: number;
+    px: number;
+    py: number;
+    x: number;
+    y: number;
+    escala: number;
+  } | null = null;
 
   onMount(() => {
+    // Si una fuente (o una parte de ella) termina de cargarse después, se vuelve a dibujar.
+    document.fonts.addEventListener("loadingdone", pedirRender);
     (async () => {
       await cargarFuentes();
       const response = await apiFetch("/api/frames/designs");
@@ -111,8 +152,11 @@
   });
 
   onDestroy(() => {
-    clearTimeout(renderTimer);
+    if (typeof document !== "undefined")
+      document.fonts.removeEventListener("loadingdone", pedirRender);
+    if (frame) cancelAnimationFrame(frame);
     clearTimeout(draftTimer);
+    clearTimeout(contrasteTimer);
   });
 
   async function loadDesign(id: string) {
@@ -130,18 +174,17 @@
   }
 
   function applyContent(content: CartaContenido) {
+    autor = content.autor ?? "";
     titulo = content.titulo;
-    paginas = content.paginas.map((p) => ({
-      estrofas: p.estrofas.map((e) => ({
-        encabezado: e.encabezado ?? "",
-        texto: e.texto,
-      })),
-    }));
+    estrofas = content.estrofas.length
+      ? content.estrofas.map((e) => ({
+          encabezado: e.encabezado ?? "",
+          texto: e.texto,
+        }))
+      : [{ encabezado: "", texto: "" }];
     fecha = content.fecha ?? "";
-    firma = content.firma ?? "";
     tema = { ...TEMA_POR_DEFECTO, ...(content.tema ?? {}) };
-    sinOverlay = tema.overlayOpacidad === 0;
-    if (sinOverlay) tema.overlayOpacidad = TEMA_POR_DEFECTO.overlayOpacidad;
+    estilos = estilosCompletos(content.componentes);
   }
 
   async function loadCard(id: string) {
@@ -151,14 +194,14 @@
       const { frameFinalized, content } = await response.json();
       if (!content)
         throw new Error(
-          "esta carta se hizo con el editor: ábrela desde «Abrir en el editor»",
+          "esta carta se hizo con el editor anterior y su texto no se puede editar aquí",
         );
       designId = frameFinalized.designId;
       name = frameFinalized.name ?? "";
       createdForId = frameFinalized.createdFor ?? "";
       currentTrack = frameFinalized.trackId;
       isPublic = !!frameFinalized.isPublic;
-      applyContent(content);
+      applyContent(aVersion2(content));
       await loadDesign(designId);
     } catch (e) {
       loadError = `No se pudo abrir la carta: ${(e as Error).message}`;
@@ -171,7 +214,27 @@
   function readDraft(): Borrador | null {
     try {
       const draft = JSON.parse(localStorage.getItem(draftKey) ?? "null");
-      return draft && Array.isArray(draft.paginas) ? draft : null;
+      if (!draft || typeof draft !== "object") return null;
+      if (draft.version === 2 && Array.isArray(draft.estrofas)) return draft;
+      if (!Array.isArray(draft.paginas)) return null;
+      // Borrador de la versión anterior del formulario (páginas, firma y otro estilo).
+      const content = aVersion2({ ...draft, version: 1 });
+      return {
+        version: 2,
+        designId: draft.designId ?? "",
+        autor: content.autor ?? "",
+        titulo: content.titulo,
+        estrofas: content.estrofas,
+        fecha: content.fecha ?? "",
+        tema: { ...TEMA_POR_DEFECTO, ...content.tema },
+        componentes: estilosPorDefecto(),
+        form: draft.form ?? {
+          name: "",
+          createdForId: "",
+          track: "",
+          isPublic: false,
+        },
+      };
     } catch {
       return null;
     }
@@ -182,17 +245,18 @@
     draftTimer = setTimeout(() => {
       if (editingCardId || !ready || pendingDraft) return;
       const hasText =
-        titulo.trim() ||
-        paginas.some((p) => p.estrofas.some((e) => e.texto.trim()));
+        autor.trim() || titulo.trim() || estrofas.some((e) => e.texto.trim());
       try {
         if (!hasText) return localStorage.removeItem(draftKey);
         const draft: Borrador = {
+          version: 2,
           designId,
+          autor,
           titulo,
-          paginas: $state.snapshot(paginas),
+          estrofas: $state.snapshot(estrofas),
           fecha,
-          firma,
           tema: $state.snapshot(tema),
+          componentes: $state.snapshot(estilos),
           form: { name, createdForId, track, isPublic },
         };
         localStorage.setItem(draftKey, JSON.stringify(draft));
@@ -207,12 +271,13 @@
     pendingDraft = null;
     if (!draft) return;
     applyContent({
-      version: 1,
+      version: 2,
+      autor: draft.autor,
       titulo: draft.titulo,
-      paginas: draft.paginas,
+      estrofas: draft.estrofas,
       fecha: draft.fecha,
-      firma: draft.firma,
       tema: draft.tema,
+      componentes: draft.componentes,
     });
     ({ name, createdForId, track, isPublic } = draft.form);
     if (draft.designId && draft.designId !== designId) {
@@ -228,102 +293,228 @@
 
   // --- Maquetación y vista previa ---
 
-  function temaFinal(): TemaCarta {
-    return { ...tema, overlayOpacidad: sinOverlay ? 0 : tema.overlayOpacidad };
-  }
-
-  function relayout() {
-    maquetacion = maquetar(measure(), {
+  function contenidoActual(): Omit<CartaContenido, "version"> {
+    return {
+      autor,
       titulo,
-      paginas: $state.snapshot(paginas),
+      estrofas: $state.snapshot(estrofas),
       fecha: fecha || null,
-      firma: firma || null,
-      tema: temaFinal(),
+      tema: $state.snapshot(tema),
+      componentes: $state.snapshot(estilos),
+    };
+  }
+
+  const textoCompleto = () =>
+    [
+      autor,
+      titulo,
+      ...estrofas.flatMap((e) => [e.encabezado ?? "", e.texto]),
+    ].join(" ");
+
+  /** Dibuja en el siguiente fotograma (varios cambios seguidos, p. ej. al arrastrar, se juntan). */
+  function pedirRender() {
+    if (frame || !ready) return;
+    frame = requestAnimationFrame(() => {
+      frame = 0;
+      void render();
     });
   }
 
-  async function redraw() {
-    if (!maquetacion) return;
+  async function render() {
+    const m = maquetar(medidor(), contenidoActual());
+    maquetacion = m;
     await tick();
-    maquetacion.paginas.forEach((_, i) => {
-      if (previews[i]) dibujarPagina(previews[i], fondo, maquetacion!, i);
+    m.paginas.forEach((_, i) => {
+      if (canvases[i]) dibujarPagina(canvases[i], fondo, m, i);
     });
-    // Contraste del texto con el fondo (con overlay) en el área útil.
+    programarContraste();
+  }
+
+  /** Comprueba el contraste de cada texto con el fondo (no mientras se arrastra). */
+  function programarContraste() {
+    clearTimeout(contrasteTimer);
+    contrasteTimer = setTimeout(() => {
+      if (maquetacion && !arrastre) bajoContraste = contrasteBajo(maquetacion);
+    }, 250);
+  }
+
+  function contrasteBajo(m: Maquetacion): [ComponenteId, number][] {
     const base = document.createElement("canvas");
-    base.width = 1080;
-    base.height = 1920;
-    const t = { ...TEMA_POR_DEFECTO, ...temaFinal() };
-    pintarFondo(base.getContext("2d")!, fondo, {
-      ajuste: t.ajusteFondo,
-      relleno: t.fondoRelleno,
-      overlayColor: t.overlayColor,
-      overlayOpacidad: t.overlayOpacidad,
-    });
-    contrasteActual = contraste(base, t.colorTexto);
+    base.width = CARTA_WIDTH;
+    base.height = CARTA_HEIGHT;
+    pintarFondo(base.getContext("2d")!, fondo, m.tema);
+    return (
+      Object.entries(contrastes(base, m)) as [ComponenteId, number][]
+    ).filter(([, c]) => c < CONTRASTE_MINIMO);
   }
 
   $effect(() => {
-    // Dependencias: todo el contenido, el estilo y el fondo.
-    JSON.stringify([titulo, paginas, fecha, firma, tema, sinOverlay]);
+    // Dependencias: los textos, sus estilos, el tema y el fondo.
+    JSON.stringify([autor, titulo, estrofas, fecha, tema, estilos]);
     void fondo;
-    void name;
-    void createdForId;
-    void track;
-    void isPublic;
-    clearTimeout(renderTimer);
-    renderTimer = setTimeout(() => {
-      relayout();
-      redraw();
-    }, 120);
+    if (ready) pedirRender();
+  });
+
+  $effect(() => {
+    JSON.stringify([
+      designId,
+      autor,
+      titulo,
+      estrofas,
+      fecha,
+      tema,
+      estilos,
+      name,
+      createdForId,
+      track,
+      isPublic,
+    ]);
     saveDraftSoon();
   });
 
-  // --- Edición de páginas y estrofas ---
+  const posicion = (c: Caja) =>
+    `left: ${(c.x / CARTA_WIDTH) * 100}%; top: ${(c.y / CARTA_HEIGHT) * 100}%; ` +
+    `width: ${(c.width / CARTA_WIDTH) * 100}%; height: ${(c.height / CARTA_HEIGHT) * 100}%`;
 
-  const addEstrofa = (p: number) => paginas[p].estrofas.push({ texto: "" });
-  function removeEstrofa(p: number, e: number) {
-    paginas[p].estrofas.splice(e, 1);
-    if (paginas[p].estrofas.length === 0 && paginas.length > 1)
-      paginas.splice(p, 1);
-    else if (paginas[p].estrofas.length === 0)
-      paginas[p].estrofas.push({ texto: "" });
-  }
-  function addPagina() {
-    if (paginas.length < LIMITES.paginas)
-      paginas.push({ estrofas: [{ texto: "" }] });
-  }
-  /** Junta la página con la anterior (útil tras acortar un texto que se había repartido). */
-  function joinPagina(p: number) {
-    paginas[p - 1].estrofas.push(...paginas[p].estrofas);
-    paginas.splice(p, 1);
+  const nombre = (id: ComponenteId) => COMPONENTE[id].label.toLowerCase();
+
+  // --- Mover con el indicador ---
+
+  function empezarArrastre(event: PointerEvent, id: ComponenteId) {
+    if (event.button !== 0) return;
+    const asa = event.currentTarget as HTMLElement;
+    const hoja = asa.closest(".hoja")!.getBoundingClientRect();
+    seleccionado = id;
+    arrastrando = id;
+    arrastre = {
+      id,
+      pointerId: event.pointerId,
+      px: event.clientX,
+      py: event.clientY,
+      x: estilos[id].x,
+      y: estilos[id].y,
+      escala: CARTA_WIDTH / hoja.width,
+    };
+    asa.setPointerCapture(event.pointerId);
+    event.preventDefault();
   }
 
-  function onDesignChange() {
-    loadDesign(designId);
+  function moverArrastre(event: PointerEvent) {
+    if (!arrastre || event.pointerId !== arrastre.pointerId) return;
+    let x = arrastre.x + (event.clientX - arrastre.px) * arrastre.escala;
+    const y = arrastre.y + (event.clientY - arrastre.py) * arrastre.escala;
+    // Se pega al centro de la carta.
+    guia = Math.abs(x - CARTA_WIDTH / 2) <= IMAN;
+    if (guia) x = CARTA_WIDTH / 2;
+    estilos[arrastre.id].x = clamp(Math.round(x), 0, CARTA_WIDTH);
+    estilos[arrastre.id].y = clamp(Math.round(y), 0, CARTA_HEIGHT);
+  }
+
+  function terminarArrastre(event: PointerEvent) {
+    if (!arrastre || event.pointerId !== arrastre.pointerId) return;
+    arrastre = null;
+    arrastrando = null;
+    guia = false;
+    programarContraste();
+  }
+
+  /** Flechas: 4 px; con Mayúsculas, 40 px. */
+  function moverConTeclado(event: KeyboardEvent, id: ComponenteId) {
+    const paso = event.shiftKey ? 40 : 4;
+    const delta: Record<string, [number, number]> = {
+      ArrowLeft: [-paso, 0],
+      ArrowRight: [paso, 0],
+      ArrowUp: [0, -paso],
+      ArrowDown: [0, paso],
+    };
+    const d = delta[event.key];
+    if (!d) return;
+    event.preventDefault();
+    seleccionado = id;
+    estilos[id].x = clamp(estilos[id].x + d[0], 0, CARTA_WIDTH);
+    estilos[id].y = clamp(estilos[id].y + d[1], 0, CARTA_HEIGHT);
+  }
+
+  // --- Tamaño, color y posición del texto elegido ---
+
+  function cambiarTamano(id: ComponenteId, value: string) {
+    estilos[id].size = Number(value);
+  }
+
+  function cambiarAutomatico(automatico: boolean) {
+    estilos.contenido.size = automatico
+      ? null
+      : (maquetacion?.tamanos.contenido ?? COMPONENTE.contenido.minSize);
+  }
+
+  function centrar(id: ComponenteId) {
+    estilos[id].x = CARTA_WIDTH / 2;
+  }
+
+  function restablecer(id: ComponenteId) {
+    estilos[id] = { ...COMPONENTE[id].defecto };
+  }
+
+  function restablecerTodo() {
+    estilos = estilosPorDefecto();
+  }
+
+  // --- Estrofas ---
+
+  function agregarEstrofa() {
+    if (estrofas.length < LIMITES.estrofas)
+      estrofas.push({ encabezado: "", texto: "" });
+  }
+
+  function quitarEstrofa(e: number) {
+    estrofas.splice(e, 1);
+    if (estrofas.length === 0) estrofas.push({ encabezado: "", texto: "" });
   }
 
   // --- Exportar y guardar ---
 
-  function renderAll(): HTMLCanvasElement[] {
-    return maquetacion!.paginas.map((_, i) => {
+  /** Maqueta con las fuentes ya cargadas para exportar. */
+  async function maquetarFinal(): Promise<Maquetacion> {
+    await cargarFuentes(textoCompleto());
+    const m = maquetar(medidor(), contenidoActual());
+    maquetacion = m;
+    return m;
+  }
+
+  function renderAll(m: Maquetacion): HTMLCanvasElement[] {
+    return m.paginas.map((_, i) => {
       const canvas = document.createElement("canvas");
-      dibujarPagina(canvas, fondo, maquetacion!, i);
+      dibujarPagina(canvas, fondo, m, i);
       return canvas;
     });
   }
 
-  function fileId() {
-    return editingCardId || slug(titulo);
+  function contenidoParaGuardar(): CartaContenido {
+    return {
+      version: 2,
+      autor: autor.trim() || null,
+      titulo: titulo.trim(),
+      estrofas: estrofas
+        .filter((e) => e.texto.trim())
+        .map((e) =>
+          e.encabezado?.trim()
+            ? { encabezado: e.encabezado.trim(), texto: e.texto.trim() }
+            : { texto: e.texto.trim() },
+        ),
+      fecha: fecha || null,
+      tema: $state.snapshot(tema),
+      componentes: $state.snapshot(estilos),
+    };
   }
 
   async function downloadPng() {
-    relayout();
-    if (!maquetacion) return;
-    const canvases = renderAll();
+    const m = await maquetarFinal();
+    const canvases = renderAll(m);
+    const id = editingCardId || slug(titulo);
     for (const [i, canvas] of canvases.entries()) {
       descargarPng(
         canvas,
-        nombreArchivo(fileId(), fecha, canvases.length > 1 ? i + 1 : undefined),
+        nombreArchivo(id, fecha, canvases.length > 1 ? i + 1 : undefined),
       );
       // Algunos navegadores bloquean varias descargas seguidas sin pausa.
       await new Promise((r) => setTimeout(r, 300));
@@ -333,41 +524,45 @@
   async function save(event: SubmitEvent) {
     event.preventDefault();
     saveError = undefined;
-    relayout();
     if (!designId || !fondo) {
       saveError = "Elige un diseño de fondo";
       return;
     }
-    if (!maquetacion || maquetacion.errores.length > 0) {
-      saveError = maquetacion?.errores.join(" ") ?? "Revisa la carta";
+    const m = await maquetarFinal();
+    if (m.errores.length > 0) {
+      saveError = m.errores.join(". ");
       return;
     }
+    const bajos = contrasteBajo(m);
     if (
-      contrasteActual !== null &&
-      contrasteActual < CONTRASTE_MINIMO &&
+      bajos.length > 0 &&
       !confirm(
-        `El texto tiene poco contraste con el fondo (${contrasteActual.toFixed(1)}:1; el mínimo es ${CONTRASTE_MINIMO}:1) y puede leerse mal. ¿Guardar igualmente?`,
+        `Poco contraste con el fondo (mínimo ${CONTRASTE_MINIMO}:1): ${bajos
+          .map(([id, c]) => `${nombre(id)} ${c.toFixed(1)}:1`)
+          .join(", ")}. Puede leerse mal. ¿Guardar igualmente?`,
       )
     )
       return;
 
     saving = true;
     try {
-      const blobs = await exportarJpeg(renderAll());
+      const blobs = await exportarJpeg(renderAll(m));
       const form = new FormData();
       const base = slug(titulo);
       form.set(
         "file",
         new File([blobs[0]], `${base}.jpg`, { type: "image/jpeg" }),
       );
-      blobs.slice(1).forEach((blob, i) =>
-        form.append(
-          "pages",
-          new File([blob], `${base}-p${i + 2}.jpg`, { type: "image/jpeg" }),
-        ),
-      );
-      form.set("content", JSON.stringify(maquetacion.contenido));
-      // Al volver a guardar una carta, el contenido sustituye a un posible estado del editor.
+      blobs
+        .slice(1)
+        .forEach((blob, i) =>
+          form.append(
+            "pages",
+            new File([blob], `${base}-p${i + 2}.jpg`, { type: "image/jpeg" }),
+          ),
+        );
+      form.set("content", JSON.stringify(contenidoParaGuardar()));
+      // Al volver a guardar una carta, el contenido sustituye a un posible estado del editor anterior.
       if (editingCardId) form.set("editorState", "");
       form.set("name", name.trim() || titulo.trim());
       form.set("designId", designId);
@@ -404,144 +599,266 @@
     </div>
   {/if}
 
-  <form class="wide-form" onsubmit={save}>
-    <label>
-      Diseño de fondo<span class="text-red-500"> *</span>
-      <select bind:value={designId} onchange={onDesignChange} required>
-        <option value="" disabled>Elige el diseño</option>
-        {#each designs as design (design.id)}
-          <option value={design.id}
-            >{design.name ?? `Diseño ${design.id}`}{design.isPublic
-              ? ""
-              : " (privado)"}</option
+  <form class="composer" onsubmit={save}>
+    <section class="lienzo" aria-label="Vista previa de la carta">
+      <div class="barra" role="toolbar" aria-label="Estilo del texto elegido">
+        {#if seleccionado}
+          {@const sel = seleccionado}
+          {@const def = COMPONENTE[sel]}
+          {@const dibujado = maquetacion?.tamanos[sel]}
+          {@const elegido = estilos[sel].size}
+          <strong>{def.label}</strong>
+          <label class="tamano">
+            Tamaño
+            <input
+              type="range"
+              min={def.minSize}
+              max={def.maxSize}
+              step="1"
+              value={elegido ?? dibujado ?? def.minSize}
+              oninput={(e) => cambiarTamano(sel, e.currentTarget.value)}
+            />
+            <span class="valor">{elegido ?? dibujado ?? def.minSize} px</span>
+          </label>
+          {#if sel === "contenido"}
+            <label class="checkbox">
+              <input
+                type="checkbox"
+                checked={estilos.contenido.size === null}
+                onchange={(e) => cambiarAutomatico(e.currentTarget.checked)}
+              />
+              Automático
+            </label>
+          {/if}
+          <label class="color">
+            Color
+            <input type="color" bind:value={estilos[sel].color} />
+          </label>
+          <button type="button" class="mini" onclick={() => centrar(sel)}
+            >Centrar</button
           >
-        {/each}
-      </select>
-    </label>
-
-    <label>
-      Título<span class="text-red-500"> *</span>
-      <input
-        type="text"
-        bind:value={titulo}
-        maxlength={LIMITES.titulo}
-        required
-        placeholder="Ej. Eres"
-      />
-      <small>Una sola línea (unos 20 caracteres).</small>
-    </label>
-
-    {#each paginas as pagina, p (p)}
-      <fieldset class="pagina">
-        <legend>
-          Página {p + 1}
-          {#if p > 0}
-            <button type="button" class="link" onclick={() => joinPagina(p)}
-              >Unir con la anterior</button
+          <button type="button" class="mini" onclick={() => restablecer(sel)}
+            >Restablecer</button
+          >
+          <button
+            type="button"
+            class="mini cerrar"
+            aria-label="Dejar de editar este texto"
+            onclick={() => (seleccionado = null)}>✕</button
+          >
+          {#if sel === "contenido" && elegido === null}
+            <small class="nota"
+              >Se ajusta solo a su caja: ahora {dibujado} px.</small
+            >
+          {:else if dibujado !== undefined && elegido !== null && dibujado < elegido}
+            <small class="nota"
+              >Se ve a {dibujado} px para caber en una línea.</small
             >
           {/if}
-        </legend>
-        {#each pagina.estrofas as estrofa, e (e)}
-          <div class="estrofa">
-            <input
-              type="text"
-              bind:value={estrofa.encabezado}
-              maxlength={LIMITES.encabezado}
-              placeholder="Encabezado (opcional)"
-              aria-label={`Encabezado de la estrofa ${e + 1} de la página ${p + 1}`}
-            />
-            <textarea
-              bind:value={estrofa.texto}
-              maxlength={LIMITES.texto}
-              rows="4"
-              placeholder="Escribe la estrofa. Enter para cambiar de línea."
-              aria-label={`Estrofa ${e + 1} de la página ${p + 1}`}
-            ></textarea>
-            <button
-              type="button"
-              class="link danger"
-              onclick={() => removeEstrofa(p, e)}>Quitar estrofa</button
-            >
-          </div>
-        {/each}
-        <button type="button" onclick={() => addEstrofa(p)}>+ Estrofa</button>
-      </fieldset>
-    {/each}
-    <button
-      type="button"
-      onclick={addPagina}
-      disabled={paginas.length >= LIMITES.paginas}>+ Página</button
-    >
-    <small
-      >Si el texto no cabe, primero se reduce (hasta {CUERPO.minSize} px) y después
-      se reparte en más páginas automáticamente.</small
-    >
-
-    <div class="row">
-      <label>
-        Fecha
-        <input type="date" bind:value={fecha} />
-      </label>
-      <label>
-        Firma
-        <input
-          type="text"
-          bind:value={firma}
-          maxlength={LIMITES.firma}
-          placeholder="Opcional"
-        />
-      </label>
-    </div>
-
-    <details class="estilo">
-      <summary>Estilo</summary>
-      <div class="row">
-        <label>
-          Fuente del título
-          <select bind:value={tema.fontTitulo}>
-            {#each FUENTES_TITULO as f (f)}
-              <option value={f} style={`font-family: "${f}"`}>{f}</option>
-            {/each}
-          </select>
-        </label>
-        <label>
-          Alineación del texto
-          <select bind:value={tema.alineacion}>
-            <option value="center">Centro</option>
-            <option value="left">Izquierda</option>
-          </select>
-        </label>
-        <label>
-          Color del texto
-          <input type="color" bind:value={tema.colorTexto} />
-        </label>
+        {:else}
+          <span class="ayuda">
+            Toca un texto de la carta para cambiar su tamaño y su color, y
+            arrástralo con
+            <Icon icon="bi:arrows-move" inline={true} /> para moverlo.
+          </span>
+          <button type="button" class="mini" onclick={restablecerTodo}
+            >Restablecer posiciones</button
+          >
+        {/if}
       </div>
-      <div class="row">
+
+      {#if !designId}
+        <p class="placeholder">Elige un diseño de fondo para ver la carta.</p>
+      {:else if loadingDesign}
+        <p class="placeholder">Cargando diseño…</p>
+      {/if}
+
+      <div class="hojas" class:arrastrando={arrastrando !== null}>
+        {#each maquetacion?.paginas ?? [] as pagina, i (i)}
+          <figure class="hoja">
+            <canvas
+              bind:this={canvases[i]}
+              width={CARTA_WIDTH}
+              height={CARTA_HEIGHT}
+            ></canvas>
+            {#each CAPAS as id (id)}
+              {@const marco = pagina.marcos[id]}
+              {#if marco}
+                <div
+                  class="marco"
+                  class:activo={seleccionado === id}
+                  class:bajo={bajoContraste.some(([b]) => b === id)}
+                  style={posicion(marco)}
+                >
+                  <button
+                    type="button"
+                    class="elegir"
+                    aria-label={`Elegir ${nombre(id)}`}
+                    aria-pressed={seleccionado === id}
+                    onclick={() => (seleccionado = id)}
+                  ></button>
+                  <button
+                    type="button"
+                    class="asa"
+                    aria-label={`Mover ${nombre(id)} (arrastra o usa las flechas)`}
+                    title={`Mover ${nombre(id)}`}
+                    onpointerdown={(e) => empezarArrastre(e, id)}
+                    onpointermove={moverArrastre}
+                    onpointerup={terminarArrastre}
+                    onpointercancel={terminarArrastre}
+                    onkeydown={(e) => moverConTeclado(e, id)}
+                  >
+                    <Icon icon="bi:arrows-move" />
+                  </button>
+                </div>
+              {/if}
+            {/each}
+            {#if guia}
+              <div class="guia" aria-hidden="true"></div>
+            {/if}
+            {#if maquetacion && maquetacion.paginas.length > 1}
+              <figcaption>
+                Página {i + 1} de {maquetacion.paginas.length}
+              </figcaption>
+            {/if}
+          </figure>
+        {/each}
+      </div>
+
+      {#if maquetacion}
+        <div class="mensajes" aria-live="polite">
+          {#each maquetacion.avisos as aviso (aviso)}
+            <small class="aviso">{aviso}</small>
+          {/each}
+          {#each bajoContraste as [id, c] (id)}
+            <small class="text-red-500"
+              >{COMPONENTE[id].label}: poco contraste con el fondo ({c.toFixed(
+                1,
+              )}:1, mínimo {CONTRASTE_MINIMO}:1). Cambia su color o pon un velo
+              en «Fondo».</small
+            >
+          {/each}
+        </div>
+      {/if}
+    </section>
+
+    <div class="campos">
+      <label>
+        Diseño de fondo<span class="text-red-500"> *</span>
+        <select
+          bind:value={designId}
+          onchange={() => loadDesign(designId)}
+          required
+        >
+          <option value="" disabled>Elige el diseño</option>
+          {#each designs as design (design.id)}
+            <option value={design.id}
+              >{design.name ?? `Diseño ${design.id}`}{design.isPublic
+                ? ""
+                : " (privado)"}</option
+            >
+          {/each}
+        </select>
+      </label>
+
+      <fieldset class="grupo">
+        <legend>Textos</legend>
         <label>
-          Color del overlay
+          De parte de
           <input
-            type="color"
-            bind:value={tema.overlayColor}
-            disabled={sinOverlay}
+            type="text"
+            bind:value={autor}
+            maxlength={LIMITES.autor}
+            placeholder="Ej. De tu novio José (opcional)"
+            onfocus={() => (seleccionado = "autor")}
           />
         </label>
+
         <label>
-          Opacidad del overlay: {Math.round(tema.overlayOpacidad * 100)} %
+          Título<span class="text-red-500"> *</span>
+          <input
+            type="text"
+            bind:value={titulo}
+            maxlength={LIMITES.titulo}
+            required
+            placeholder="Ej. Para Bris"
+            onfocus={() => (seleccionado = "titulo")}
+          />
+        </label>
+
+        <div class="contenido">
+          <span>Contenido<span class="text-red-500"> *</span></span>
+          {#each estrofas as estrofa, e (e)}
+            <div class="estrofa">
+              <input
+                type="text"
+                bind:value={estrofa.encabezado}
+                maxlength={LIMITES.encabezado}
+                placeholder="Subtítulo (opcional). Ej. Hasta el último minuto"
+                aria-label={`Subtítulo de la estrofa ${e + 1}`}
+                onfocus={() => (seleccionado = "contenido")}
+              />
+              <textarea
+                bind:value={estrofa.texto}
+                maxlength={LIMITES.texto}
+                rows="7"
+                placeholder="Escribe tu carta. Enter para cambiar de línea."
+                aria-label={`Texto de la estrofa ${e + 1}`}
+                onfocus={() => (seleccionado = "contenido")}
+              ></textarea>
+              {#if estrofas.length > 1}
+                <button
+                  type="button"
+                  class="link danger"
+                  onclick={() => quitarEstrofa(e)}>Quitar estrofa</button
+                >
+              {/if}
+            </div>
+          {/each}
+          <button
+            type="button"
+            class="mini"
+            onclick={agregarEstrofa}
+            disabled={estrofas.length >= LIMITES.estrofas}>+ Estrofa</button
+          >
+          <small
+            >El texto se ajusta solo a su caja. Si no cabe ni con la letra más
+            pequeña, sigue en otra página (hasta {LIMITES.paginas}).</small
+          >
+        </div>
+
+        <label>
+          Fecha
+          <input
+            type="date"
+            bind:value={fecha}
+            onfocus={() => (seleccionado = "fecha")}
+          />
+        </label>
+      </fieldset>
+
+      <details class="grupo">
+        <summary>Fondo</summary>
+        <label>
+          Velo sobre el fondo: {Math.round(tema.overlayOpacidad * 100)} %
           <input
             type="range"
-            min={OVERLAY_MIN}
-            max={OVERLAY_MAX}
+            min="0"
+            max={VELO_MAX}
             step="0.01"
             bind:value={tema.overlayOpacidad}
-            disabled={sinOverlay}
           />
+          <small
+            >Un velo claro detrás de un texto oscuro (o uno oscuro detrás de un
+            texto claro) hace que se lea mejor.</small
+          >
         </label>
-        <label class="checkbox">
-          <input type="checkbox" bind:checked={sinOverlay} />
-          Sin overlay (solo fondos lisos)
-        </label>
-      </div>
-      <div class="row">
+        {#if tema.overlayOpacidad > 0}
+          <label class="color">
+            Color del velo
+            <input type="color" bind:value={tema.overlayColor} />
+          </label>
+        {/if}
         <label>
           Ajuste del fondo
           <select bind:value={tema.ajusteFondo}>
@@ -550,98 +867,75 @@
           </select>
         </label>
         {#if tema.ajusteFondo === "contain"}
-          <label>
+          <label class="color">
             Color de relleno
             <input type="color" bind:value={tema.fondoRelleno} />
           </label>
         {/if}
-      </div>
-    </details>
+      </details>
 
-    <section class="preview" aria-label="Vista previa">
-      {#if !designId}
-        <p class="placeholder">Elige un diseño para ver la carta</p>
-      {:else if loadingDesign}
-        <p class="placeholder">Cargando diseño…</p>
-      {/if}
-      <div class="pages">
-        {#each maquetacion?.paginas ?? [] as _, i (i)}
-          <figure class="carta">
-            <canvas bind:this={previews[i]} width="1080" height="1920"
-            ></canvas>
-          </figure>
-        {/each}
-      </div>
+      <fieldset class="grupo">
+        <legend>Datos de la carta</legend>
+        <label>
+          Nombre de la carta
+          <input
+            type="text"
+            maxlength="255"
+            bind:value={name}
+            placeholder={titulo || "Si lo dejas vacío, se usa el título"}
+          />
+        </label>
+
+        <UserPicker bind:value={createdForId} label="Para" required />
+
+        <label>
+          Canción de Spotify
+          <input
+            type="text"
+            bind:value={track}
+            placeholder={currentTrack
+              ? `Actual: ${currentTrack}`
+              : "Enlace de la canción (opcional)"}
+          />
+        </label>
+
+        <label class="checkbox">
+          <input type="checkbox" bind:checked={isPublic} />
+          Pública (aparece en la galería)
+        </label>
+      </fieldset>
+
       {#if maquetacion}
-        {#each maquetacion.avisos as aviso (aviso)}
-          <small class="aviso">{aviso}</small>
-        {/each}
         {#each maquetacion.errores as err (err)}
           <small class="text-red-500">{err}</small>
         {/each}
       {/if}
-      {#if contrasteActual !== null && contrasteActual < CONTRASTE_MINIMO}
-        <small class="text-red-500"
-          >Contraste bajo ({contrasteActual.toFixed(1)}:1, mínimo {CONTRASTE_MINIMO}:1):
-          sube la opacidad del overlay, cambia el color del texto o elige otro
-          fondo.</small
-        >
+      {#if loadError}
+        <p class="text-center text-red-500">{loadError}</p>
       {/if}
-    </section>
 
-    <label>
-      Nombre de la carta
-      <input
-        type="text"
-        maxlength="255"
-        bind:value={name}
-        placeholder={titulo || "Si lo dejas vacío, se usa el título"}
-      />
-    </label>
-
-    <UserPicker bind:value={createdForId} label="Para" required />
-
-    <label>
-      Canción de Spotify
-      <input
-        type="text"
-        bind:value={track}
-        placeholder={currentTrack
-          ? `Actual: ${currentTrack}`
-          : "Enlace de la canción (opcional)"}
-      />
-    </label>
-
-    <label class="checkbox">
-      <input type="checkbox" bind:checked={isPublic} />
-      Pública (aparece en la galería)
-    </label>
-
-    {#if loadError}
-      <p class="text-center text-red-500">{loadError}</p>
-    {/if}
-
-    <div class="actions">
-      <button
-        type="button"
-        onclick={downloadPng}
-        disabled={!fondo || loadingDesign}>Descargar PNG</button
-      >
-      <button
-        class="form-btn"
-        type="submit"
-        disabled={saving || !designId || loadingDesign}
-      >
-        {saving
-          ? "Guardando…"
-          : editingCardId
-            ? "Guardar cambios"
-            : "Guardar carta"}
-      </button>
+      <div class="actions">
+        <button
+          type="button"
+          onclick={downloadPng}
+          disabled={!fondo || loadingDesign}>Descargar PNG</button
+        >
+        <button
+          class="form-btn"
+          type="submit"
+          disabled={saving || !designId || loadingDesign}
+        >
+          {saving
+            ? "Guardando…"
+            : editingCardId
+              ? "Guardar cambios"
+              : "Guardar carta"}
+        </button>
+      </div>
+      {#if saveError}
+        <p class="text-center text-red-500">{saveError}</p>
+      {/if}
     </div>
-    {#if saveError}
-      <p class="text-center text-red-500">{saveError}</p>
-    {/if}
   </form>
 </div>
 
@@ -651,7 +945,7 @@
     flex-direction: column;
     gap: 12px;
     margin: 0 auto;
-    max-width: 900px;
+    max-width: 1100px;
   }
 
   .draft-banner {
@@ -669,36 +963,281 @@
   }
 
   .draft-banner button,
-  .pagina button,
-  .actions button {
+  .actions button,
+  button.mini {
     padding: 0.25rem 0.75rem;
+    font-size: 0.85rem;
+  }
+
+  form.composer {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 20px;
+    max-width: none;
+    width: 100%;
+    align-items: start;
+  }
+
+  @media (min-width: 960px) {
+    form.composer {
+      grid-template-columns: minmax(0, 1fr) minmax(300px, 380px);
+    }
+
+    .lienzo {
+      position: sticky;
+      top: 12px;
+    }
+  }
+
+  .lienzo,
+  .campos {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    min-width: 0;
+  }
+
+  /* Barra de estilo del texto elegido */
+  .barra {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 14px;
+    min-height: 44px;
+    border: 1px solid #2f4858;
+    border-radius: 12px;
+    padding: 6px 12px;
+    background: #fff;
+  }
+
+  .barra label {
+    display: flex;
+    align-items: center;
+    gap: 6px;
     font-size: 0.9rem;
   }
 
-  .pagina {
-    border: 1px solid #2f4858;
-    border-radius: 12px;
-    padding: 8px 12px 12px;
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
+  .barra .tamano input {
+    width: 120px;
   }
 
-  .pagina legend {
-    display: flex;
-    gap: 8px;
+  .barra .valor {
+    min-width: 4.5em;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .barra .ayuda {
+    flex: 1 1 220px;
+    font-size: 0.9rem;
+  }
+
+  .barra .nota {
+    flex-basis: 100%;
+  }
+
+  button.cerrar {
+    margin-left: auto;
+  }
+
+  input[type="range"] {
+    height: auto;
+    padding: 0;
+    background: none;
+    accent-color: #e04f5f;
+  }
+
+  label.color {
+    flex-direction: row;
     align-items: center;
-    padding: 0 6px;
+    gap: 8px;
   }
 
-  .estrofa {
+  input[type="color"] {
+    width: 44px;
+    height: 32px;
+    padding: 2px;
+    flex: 0 0 auto;
+  }
+
+  /* Páginas con los marcos de cada texto */
+  .hojas {
+    display: flex;
+    gap: 44px;
+    overflow-x: auto;
+    padding: 8px 8px 8px 44px;
+  }
+
+  .hojas.arrastrando {
+    cursor: grabbing;
+  }
+
+  .hoja {
+    position: relative;
+    flex: 0 0 auto;
+    width: min(360px, 72vw);
+    aspect-ratio: 9 / 16;
+    margin: 0;
+  }
+
+  .hoja canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+    border-radius: 8px;
+    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.2);
+  }
+
+  .hoja figcaption {
+    position: absolute;
+    top: 100%;
+    left: 0;
+    right: 0;
+    text-align: center;
+    font-size: 0.75rem;
+  }
+
+  .marco {
+    position: absolute;
+    outline: 1px dashed rgba(47, 72, 88, 0.45);
+    outline-offset: 2px;
+    border-radius: 2px;
+  }
+
+  .marco.activo {
+    outline: 2px solid #e04f5f;
+    z-index: 2;
+  }
+
+  .marco.bajo {
+    outline-color: #b91c1c;
+  }
+
+  .marco .elegir {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    padding: 0;
+    border: none;
+    border-radius: 0;
+    background: transparent;
+    cursor: pointer;
+  }
+
+  .marco .elegir:hover,
+  .marco .elegir:focus-visible {
+    background: rgba(224, 79, 95, 0.08);
+    border: none;
+  }
+
+  .marco .asa {
+    position: absolute;
+    right: 100%;
+    top: 50%;
+    transform: translate(-6px, -50%);
+    display: grid;
+    place-items: center;
+    width: 26px;
+    height: 26px;
+    padding: 0;
+    border: 1px solid #2f4858;
+    border-radius: 50%;
+    background: #fff;
+    color: #2f4858;
+    font-size: 14px;
+    cursor: grab;
+    touch-action: none;
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25);
+  }
+
+  .marco.activo .asa,
+  .marco .asa:hover,
+  .marco .asa:focus-visible {
+    background: #e04f5f;
+    border-color: #e04f5f;
+    color: #fff;
+  }
+
+  .hojas.arrastrando .asa {
+    cursor: grabbing;
+  }
+
+  @media (pointer: coarse) {
+    .marco .asa {
+      width: 34px;
+      height: 34px;
+      font-size: 18px;
+    }
+  }
+
+  .guia {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 50%;
+    border-left: 1px dashed #e04f5f;
+    pointer-events: none;
+  }
+
+  .mensajes {
     display: flex;
     flex-direction: column;
     gap: 4px;
   }
 
+  .placeholder {
+    color: #6b7280;
+    text-align: center;
+  }
+
+  .aviso {
+    color: #2f4858;
+  }
+
+  /* Campos */
+  .grupo {
+    border: 1px solid #2f4858;
+    border-radius: 12px;
+    padding: 8px 12px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .grupo legend {
+    padding: 0 6px;
+  }
+
+  details.grupo {
+    display: block;
+  }
+
+  details.grupo[open] {
+    display: flex;
+  }
+
+  details.grupo summary {
+    cursor: pointer;
+  }
+
+  .contenido,
+  .estrofa {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
   .estrofa textarea {
-    font-family: "DM Sans", sans-serif;
+    height: auto;
+    min-height: 9rem;
+    resize: vertical;
+    font-family: "Patrick Hand", cursive;
+    font-size: 18px;
+    line-height: 1.35;
+  }
+
+  .contenido > button {
+    align-self: flex-start;
   }
 
   button.link {
@@ -710,72 +1249,13 @@
     align-self: flex-end;
   }
 
+  button.link:hover {
+    border: none;
+    background: none;
+  }
+
   .danger {
     color: #b91c1c;
-  }
-
-  .row {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 12px;
-  }
-
-  .row > label {
-    flex: 1 1 160px;
-  }
-
-  .estilo {
-    border: 1px solid #2f4858;
-    border-radius: 12px;
-    padding: 8px 12px;
-  }
-
-  .estilo summary {
-    cursor: pointer;
-  }
-
-  .estilo[open] {
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-  }
-
-  .preview {
-    position: relative;
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-    min-height: 120px;
-  }
-
-  .pages {
-    display: flex;
-    gap: 12px;
-    overflow-x: auto;
-    padding-bottom: 6px;
-  }
-
-  .pages .carta {
-    flex: 0 0 auto;
-    width: min(270px, 70vw);
-    margin: 0;
-    border-radius: 8px;
-    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.2);
-  }
-
-  .pages canvas {
-    width: 100%;
-    height: 100%;
-    display: block;
-  }
-
-  .placeholder {
-    color: #6b7280;
-    text-align: center;
-  }
-
-  .aviso {
-    color: #2f4858;
   }
 
   small {

@@ -1,65 +1,567 @@
 // Maquetación y dibujo de cartas en el formato estándar (docs/formato-cartas.md), en un <canvas> de
-// 1080 × 1920. Solo funciona en el navegador. Lo usan «Escribir carta» (todo el contenido) y el editor
-// (solo el fondo y el overlay).
+// 1080 × 1920. Lo usa «Escribir carta». Dibujar necesita el navegador; maquetar solo necesita un
+// contexto 2D que mida texto (las pruebas usan uno simulado).
 
 import {
   AREA,
   CARTA_HEIGHT,
   CARTA_WIDTH,
-  CUERPO,
-  FECHA,
-  GAP_ESTROFAS,
-  GAP_ESTROFAS_MIN,
-  GAP_TITULO_CUERPO,
+  COMPONENTE,
+  COMPONENTES,
+  CONTENIDO_CAJA,
+  ESPACIO_ESTROFAS,
+  FUENTES,
   JPEG_QUALITY,
   LIMITES,
-  TEXTO_SOMBRA,
-  TITULO,
+  MAX_CARACTERES_LINEA,
+  SUBTITULO,
+  estilosCompletos,
   formatoFecha,
   temaCompleto,
-  type AjusteFondo,
   type CartaContenido,
+  type ComponenteId,
   type Estrofa,
-  type Pagina,
+  type EstiloComponente,
+  type TemaCarta,
 } from "./formato.ts";
 
-export interface FondoOpciones {
-  ajuste: AjusteFondo;
-  relleno: string;
-  overlayColor: string;
-  overlayOpacidad: number;
+type Imagen = HTMLImageElement | HTMLCanvasElement | ImageBitmap;
+type Medidor = Pick<CanvasRenderingContext2D, "font" | "measureText">;
+
+/** Rectángulo en px del lienzo; `x` e `y` son la esquina superior izquierda. */
+export interface Caja {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
 }
 
-type Imagen = HTMLImageElement | HTMLCanvasElement | ImageBitmap;
+/** Una línea lista para dibujar: centrada en `x`, con su centro vertical en `y`. */
+export interface Linea {
+  componente: ComponenteId;
+  texto: string;
+  /** Fuente en formato CSS (`700 112px "Dancing Script", cursive`). */
+  font: string;
+  color: string;
+  x: number;
+  y: number;
+  /** Espacio extra entre letras (px). */
+  espaciado: number;
+}
 
-const font = (weight: number, size: number, family: string) =>
-  `${weight} ${size}px "${family}", sans-serif`;
+export interface PaginaMaquetada {
+  lineas: Linea[];
+  /** Marco de cada componente en la página: lo que se elige y se mueve. El del contenido es su caja. */
+  marcos: Partial<Record<ComponenteId, Caja>>;
+  /** Lo que ocupa el texto de cada componente (para el contraste y para ver si se encima con otro). */
+  textos: Partial<Record<ComponenteId, Caja>>;
+}
 
-/** Carga DM Sans y Lora en los pesos que se usan, para que el canvas mida y dibuje con ellas. */
-export async function cargarFuentes(): Promise<void> {
+export interface Maquetacion {
+  paginas: PaginaMaquetada[];
+  estilos: Record<ComponenteId, EstiloComponente>;
+  tema: Required<TemaCarta>;
+  /** Tamaño con el que se dibuja cada componente: puede ser menor que el elegido para que quepa. */
+  tamanos: Record<ComponenteId, number>;
+  /** Problemas que impiden guardar (falta el título, el texto ocupa demasiadas páginas…). */
+  errores: string[];
+  /** Avisos que no impiden guardar (texto repartido en páginas, textos que se salen o se enciman…). */
+  avisos: string[];
+}
+
+const RESPALDO: Record<string, string> = {
+  "Dancing Script": "cursive",
+  "Patrick Hand": "cursive",
+  Lora: "serif",
+};
+
+export const fuente = (weight: number, size: number, family: string) =>
+  `${weight} ${size}px "${family}", ${RESPALDO[family] ?? "sans-serif"}`;
+
+const clamp = (n: number, min: number, max: number) =>
+  Math.min(max, Math.max(min, n));
+
+/**
+ * Carga las fuentes del formato (y los caracteres de `texto`, por si alguno está en otro subconjunto de
+ * la fuente) para que el canvas mida y dibuje con ellas.
+ */
+export async function cargarFuentes(texto = ""): Promise<void> {
   await Promise.all(
-    ["DM Sans", "Lora"].flatMap((family) =>
-      [400, 500, 600].map((weight) =>
-        document.fonts.load(font(weight, 48, family)).catch(() => []),
-      ),
+    FUENTES.map(({ family, weight }) =>
+      document.fonts
+        .load(fuente(weight, 48, family), `AÁñ${texto}`)
+        .catch(() => []),
     ),
   );
 }
 
+/** Ancho de un texto con `espaciado` px extra entre letras. */
+export function anchoTexto(ctx: Medidor, texto: string, espaciado = 0): number {
+  if (!espaciado) return ctx.measureText(texto).width;
+  const letras = [...texto];
+  return (
+    letras.reduce((sum, letra) => sum + ctx.measureText(letra).width, 0) +
+    espaciado * Math.max(0, letras.length - 1)
+  );
+}
+
+/** Dibuja un texto centrado en `x` (con espacio entre letras si hace falta). */
+function dibujarTexto(
+  ctx: CanvasRenderingContext2D,
+  texto: string,
+  x: number,
+  y: number,
+  espaciado: number,
+): void {
+  if (!espaciado) {
+    ctx.textAlign = "center";
+    ctx.fillText(texto, x, y);
+    return;
+  }
+  ctx.textAlign = "left";
+  let left = x - anchoTexto(ctx, texto, espaciado) / 2;
+  for (const letra of texto) {
+    ctx.fillText(letra, left, y);
+    left += ctx.measureText(letra).width + espaciado;
+  }
+}
+
+/**
+ * Parte un texto en líneas que caben en `maxWidth` y en `maxChars` caracteres. Respeta los saltos de
+ * línea manuales (una línea vacía queda como línea en blanco); una palabra que no cabe sola se corta.
+ */
+export function envolver(
+  ctx: Medidor,
+  text: string,
+  maxWidth: number,
+  maxChars = Infinity,
+  espaciado = 0,
+): string[] {
+  const fits = (line: string) =>
+    [...line].length <= maxChars &&
+    anchoTexto(ctx, line, espaciado) <= maxWidth;
+  const lines: string[] = [];
+  for (const paragraph of text.replace(/\r/g, "").split("\n")) {
+    let line = "";
+    for (const word of paragraph.split(/\s+/).filter(Boolean)) {
+      const candidate = line ? `${line} ${word}` : word;
+      if (fits(candidate)) {
+        line = candidate;
+        continue;
+      }
+      if (line) lines.push(line);
+      // Palabra demasiado larga: se corta por caracteres.
+      let rest = [...word];
+      while (rest.length > 1 && !fits(rest.join(""))) {
+        let cut = rest.length - 1;
+        while (cut > 1 && !fits(rest.slice(0, cut).join(""))) cut--;
+        lines.push(rest.slice(0, cut).join(""));
+        rest = rest.slice(cut);
+      }
+      line = rest.join("");
+    }
+    lines.push(line);
+  }
+  return lines;
+}
+
+const mayusculas = (texto: string) => texto.toLocaleUpperCase("es");
+
+interface BloqueLinea {
+  lineas: string[];
+  size: number;
+  ancho: number;
+  alto: number;
+}
+
+/**
+ * Autor, título o fecha: una línea del tamaño elegido. Si no cabe en el ancho del área útil, se reduce
+ * (hasta el mínimo del componente) y, si aun así no cabe, pasa a varias líneas.
+ */
+function bloqueLinea(
+  ctx: Medidor,
+  id: ComponenteId,
+  texto: string,
+  sizeElegido: number,
+): BloqueLinea {
+  const def = COMPONENTE[id];
+  const t = def.mayusculas ? mayusculas(texto) : texto;
+  const medir = (size: number) => {
+    ctx.font = fuente(def.weight, size, def.family);
+    return anchoTexto(ctx, t, def.espaciado * size);
+  };
+  let size = clamp(Math.round(sizeElegido), def.minSize, def.maxSize);
+  while (size > def.minSize && medir(size) > AREA.width)
+    size = Math.max(def.minSize, size - 2);
+  ctx.font = fuente(def.weight, size, def.family);
+  const espaciado = def.espaciado * size;
+  const lineas = envolver(ctx, t, AREA.width, Infinity, espaciado);
+  return {
+    lineas,
+    size,
+    ancho: Math.max(0, ...lineas.map((l) => anchoTexto(ctx, l, espaciado))),
+    alto: lineas.length * size * def.lineHeight,
+  };
+}
+
+/** Una línea del contenido (o el espacio entre dos estrofas). */
+interface Item {
+  tipo: "subtitulo" | "texto" | "espacio";
+  texto: string;
+  ancho: number;
+  /** Alto de la línea. */
+  altoLinea: number;
+  /** Alto que ocupa (la última línea del subtítulo incluye el espacio hasta el texto). */
+  alto: number;
+}
+
+interface PaginaContenido {
+  items: Item[];
+  alto: number;
+}
+
+const tamSubtitulo = (size: number) =>
+  clamp(
+    Math.round(size * SUBTITULO.escala),
+    SUBTITULO.minSize,
+    SUBTITULO.maxSize,
+  );
+
+/** Las estrofas partidas en líneas con el tamaño `size`. */
+function bloquesContenido(
+  ctx: Medidor,
+  estrofas: Estrofa[],
+  size: number,
+): Item[][] {
+  const def = COMPONENTE.contenido;
+  const sub = tamSubtitulo(size);
+  return estrofas.map((estrofa) => {
+    const items: Item[] = [];
+    const encabezado = estrofa.encabezado?.trim();
+    if (encabezado) {
+      ctx.font = fuente(SUBTITULO.weight, sub, SUBTITULO.family);
+      const espaciado = SUBTITULO.espaciado * sub;
+      const lineas = envolver(
+        ctx,
+        mayusculas(encabezado),
+        CONTENIDO_CAJA.width,
+        Infinity,
+        espaciado,
+      );
+      lineas.forEach((texto, i) => {
+        const altoLinea = sub * SUBTITULO.lineHeight;
+        items.push({
+          tipo: "subtitulo",
+          texto,
+          ancho: anchoTexto(ctx, texto, espaciado),
+          altoLinea,
+          alto:
+            altoLinea +
+            (i === lineas.length - 1 ? size * SUBTITULO.separacion : 0),
+        });
+      });
+    }
+    ctx.font = fuente(def.weight, size, def.family);
+    for (const texto of envolver(
+      ctx,
+      estrofa.texto.trim(),
+      CONTENIDO_CAJA.width,
+      MAX_CARACTERES_LINEA,
+    )) {
+      const altoLinea = size * def.lineHeight;
+      items.push({
+        tipo: "texto",
+        texto,
+        ancho: ctx.measureText(texto).width,
+        altoLinea,
+        alto: altoLinea,
+      });
+    }
+    return items;
+  });
+}
+
+/**
+ * Reparte las estrofas en páginas. Una estrofa pasa entera a la página siguiente si cabe en ella; si no
+ * cabe ni en una página, se parte por líneas (sin dejar un subtítulo solo al final de una página).
+ */
+function paginar(
+  bloques: Item[][],
+  espacio: number,
+  capacidad: (pagina: number) => number,
+): PaginaContenido[] {
+  const paginas: PaginaContenido[] = [{ items: [], alto: 0 }];
+  let actual = paginas[0];
+  const nueva = () => {
+    actual = { items: [], alto: 0 };
+    paginas.push(actual);
+  };
+  const cap = () => capacidad(paginas.length - 1);
+  const agregar = (item: Item) => {
+    actual.items.push(item);
+    actual.alto += item.alto;
+  };
+  const separar = () => {
+    if (actual.items.length)
+      agregar({
+        tipo: "espacio",
+        texto: "",
+        ancho: 0,
+        altoLinea: 0,
+        alto: espacio,
+      });
+  };
+
+  for (const bloque of bloques) {
+    const alto = bloque.reduce((sum, item) => sum + item.alto, 0);
+    const sep = actual.items.length ? espacio : 0;
+    if (actual.alto + sep + alto > cap()) {
+      if (actual.items.length && alto <= capacidad(paginas.length)) nueva();
+    }
+    if (actual.alto + (actual.items.length ? espacio : 0) + alto <= cap()) {
+      separar();
+      bloque.forEach(agregar);
+      continue;
+    }
+    // No cabe ni en una página entera: se parte por líneas.
+    separar();
+    bloque.forEach((item, k) => {
+      const siguiente =
+        item.tipo === "subtitulo" ? (bloque[k + 1]?.alto ?? 0) : 0;
+      if (actual.items.length && actual.alto + item.alto + siguiente > cap()) {
+        // El espacio entre estrofas no se queda al final de la página.
+        if (actual.items.at(-1)?.tipo === "espacio") {
+          actual.alto -= actual.items.pop()!.alto;
+        }
+        nueva();
+      }
+      // Una línea en blanco no empieza una página.
+      if (!actual.items.length && item.tipo === "texto" && !item.texto) return;
+      agregar(item);
+    });
+  }
+  return paginas;
+}
+
+const intersecan = (a: Caja, b: Caja) =>
+  a.x < b.x + b.width &&
+  b.x < a.x + a.width &&
+  a.y < b.y + b.height &&
+  b.y < a.y + a.height;
+
+const dentro = (c: Caja) =>
+  c.x >= -0.5 &&
+  c.y >= -0.5 &&
+  c.x + c.width <= CARTA_WIDTH + 0.5 &&
+  c.y + c.height <= CARTA_HEIGHT + 0.5;
+
+/**
+ * Maqueta una carta:
+ * - Autor y título en la primera página; la fecha (DD-MM-YYYY) en la última. Cada uno en su posición,
+ *   con su tamaño (reducido si no cabe en una línea) y su color.
+ * - El contenido se ajusta a su caja de 800 × 1160 px: en automático, con la letra más grande con la
+ *   que cabe (de 84 a 40 px); si no cabe ni con 40, se reparte en más páginas (hasta 6), que no llevan
+ *   autor ni título y aprovechan desde arriba. Con un tamaño elegido, lo que no cabe pasa a otra página.
+ *   El texto va centrado en su caja.
+ */
+export function maquetar(
+  ctx: Medidor,
+  contenido: Omit<CartaContenido, "version">,
+): Maquetacion {
+  const estilos = estilosCompletos(contenido.componentes);
+  const tema = temaCompleto(contenido.tema);
+  const errores: string[] = [];
+  const avisos: string[] = [];
+
+  const titulo = contenido.titulo.trim();
+  const autor = contenido.autor?.trim() ?? "";
+  const fecha = contenido.fecha ? formatoFecha(contenido.fecha) : "";
+  const estrofas = contenido.estrofas.filter((e) => e.texto.trim());
+  if (!titulo) errores.push("Escribe un título");
+  if (estrofas.length === 0) errores.push("Escribe el contenido de la carta");
+
+  const lineasDe: Partial<Record<ComponenteId, BloqueLinea>> = {};
+  if (autor)
+    lineasDe.autor = bloqueLinea(ctx, "autor", autor, estilos.autor.size!);
+  if (titulo)
+    lineasDe.titulo = bloqueLinea(ctx, "titulo", titulo, estilos.titulo.size!);
+  if (fecha)
+    lineasDe.fecha = bloqueLinea(ctx, "fecha", fecha, estilos.fecha.size!);
+
+  // Contenido: la primera página usa la caja; las siguientes, desde arriba hasta el final de la caja.
+  const defContenido = COMPONENTE.contenido;
+  const caja = estilos.contenido;
+  const fondoCaja = caja.y + CONTENIDO_CAJA.height;
+  const arribaSiguientes = Math.min(caja.y, AREA.y);
+  const capacidad = (pagina: number) =>
+    pagina === 0 ? CONTENIDO_CAJA.height : fondoCaja - arribaSiguientes;
+  const paginarCon = (size: number) =>
+    paginar(
+      bloquesContenido(ctx, estrofas, size),
+      size * ESPACIO_ESTROFAS,
+      capacidad,
+    );
+
+  let size: number;
+  let contenidoPaginas: PaginaContenido[];
+  const automatico = caja.size === null;
+  if (!automatico) {
+    size = clamp(
+      Math.round(caja.size!),
+      defContenido.minSize,
+      defContenido.maxSize,
+    );
+    contenidoPaginas = paginarCon(size);
+  } else {
+    // El tamaño más grande (de 2 en 2) con el que el texto ocupa el mínimo de páginas posible.
+    const { minSize, maxSize } = defContenido;
+    const minimo = paginarCon(minSize).length;
+    let lo = 0;
+    let hi = Math.floor((maxSize - minSize) / 2);
+    while (lo < hi) {
+      const mid = Math.ceil((lo + hi) / 2);
+      if (paginarCon(minSize + mid * 2).length <= minimo) lo = mid;
+      else hi = mid - 1;
+    }
+    size = minSize + lo * 2;
+    contenidoPaginas = paginarCon(size);
+  }
+
+  const paginas: PaginaMaquetada[] = contenidoPaginas.map((pc, i) => {
+    const pagina: PaginaMaquetada = { lineas: [], marcos: {}, textos: {} };
+    const top = i === 0 ? caja.y : arribaSiguientes;
+    const alto = capacidad(i);
+    pagina.marcos.contenido = {
+      x: caja.x - CONTENIDO_CAJA.width / 2,
+      y: top,
+      width: CONTENIDO_CAJA.width,
+      height: alto,
+    };
+    let y = top + Math.max(0, (alto - pc.alto) / 2);
+    const inicio = y;
+    const sub = tamSubtitulo(size);
+    let ancho = 0;
+    for (const item of pc.items) {
+      if (item.tipo !== "espacio") {
+        const subtitulo = item.tipo === "subtitulo";
+        pagina.lineas.push({
+          componente: "contenido",
+          texto: item.texto,
+          font: subtitulo
+            ? fuente(SUBTITULO.weight, sub, SUBTITULO.family)
+            : fuente(defContenido.weight, size, defContenido.family),
+          color: caja.color,
+          x: caja.x,
+          y: y + item.altoLinea / 2,
+          espaciado: subtitulo ? SUBTITULO.espaciado * sub : 0,
+        });
+        ancho = Math.max(ancho, item.ancho);
+      }
+      y += item.alto;
+    }
+    if (pc.items.length)
+      pagina.textos.contenido = {
+        x: caja.x - ancho / 2,
+        y: inicio,
+        width: ancho,
+        height: pc.alto,
+      };
+    return pagina;
+  });
+
+  const colocar = (pagina: PaginaMaquetada, id: ComponenteId) => {
+    const bloque = lineasDe[id];
+    if (!bloque) return;
+    const def = COMPONENTE[id];
+    const estilo = estilos[id];
+    const altoLinea = bloque.size * def.lineHeight;
+    bloque.lineas.forEach((texto, k) =>
+      pagina.lineas.push({
+        componente: id,
+        texto,
+        font: fuente(def.weight, bloque.size, def.family),
+        color: estilo.color,
+        x: estilo.x,
+        y: estilo.y + (k + 0.5) * altoLinea,
+        espaciado: def.espaciado * bloque.size,
+      }),
+    );
+    const marco = {
+      x: estilo.x - bloque.ancho / 2,
+      y: estilo.y,
+      width: bloque.ancho,
+      height: bloque.alto,
+    };
+    pagina.marcos[id] = marco;
+    pagina.textos[id] = marco;
+  };
+  colocar(paginas[0], "autor");
+  colocar(paginas[0], "titulo");
+  colocar(paginas[paginas.length - 1], "fecha");
+
+  if (paginas.length > 1) {
+    avisos.push(
+      automatico
+        ? `El contenido no cabe en una página: se reparte en ${paginas.length}, con letra de ${size} px.`
+        : `Con letra de ${size} px el contenido ocupa ${paginas.length} páginas. Usa el tamaño automático para que quepa en menos.`,
+    );
+  }
+  if (paginas.length > LIMITES.paginas)
+    errores.push(
+      `El texto es demasiado largo: ocupa ${paginas.length} páginas y el máximo es ${LIMITES.paginas}.`,
+    );
+
+  const fuera = new Set<ComponenteId>();
+  const encimados = new Set<string>();
+  for (const pagina of paginas) {
+    const ids = COMPONENTES.filter((id) => pagina.textos[id]);
+    for (const [n, a] of ids.entries()) {
+      if (!dentro(pagina.textos[a]!)) fuera.add(a);
+      for (const b of ids.slice(n + 1))
+        if (intersecan(pagina.textos[a]!, pagina.textos[b]!))
+          encimados.add(`${a}|${b}`);
+    }
+  }
+  for (const id of fuera)
+    avisos.push(
+      `${COMPONENTE[id].label}: se sale de la carta. Muévelo hacia dentro.`,
+    );
+  for (const par of encimados) {
+    const [a, b] = par.split("|") as ComponenteId[];
+    avisos.push(
+      `${COMPONENTE[a].label} y ${COMPONENTE[b].label.toLowerCase()} se enciman: muévelos o reduce su tamaño.`,
+    );
+  }
+
+  return {
+    paginas,
+    estilos,
+    tema,
+    tamanos: {
+      autor: lineasDe.autor?.size ?? estilos.autor.size!,
+      titulo: lineasDe.titulo?.size ?? estilos.titulo.size!,
+      contenido: size,
+      fecha: lineasDe.fecha?.size ?? estilos.fecha.size!,
+    },
+    errores,
+    avisos,
+  };
+}
+
 /**
  * Fondo de la carta: la imagen a sangre (`cover`, centrada) o entera (`contain`) sobre el color de
- * relleno, y encima el overlay que asegura la legibilidad del texto.
+ * relleno y, si se eligió, el velo que aclara u oscurece el fondo para que el texto se lea.
  */
 export function pintarFondo(
   ctx: CanvasRenderingContext2D,
   imagen: Imagen | null,
-  opciones: FondoOpciones,
+  tema: Required<TemaCarta>,
 ): void {
   ctx.save();
-  ctx.fillStyle = opciones.relleno;
+  ctx.fillStyle = tema.fondoRelleno;
   ctx.fillRect(0, 0, CARTA_WIDTH, CARTA_HEIGHT);
   if (imagen) {
-    const scale = (opciones.ajuste === "cover" ? Math.max : Math.min)(
+    const scale = (tema.ajusteFondo === "cover" ? Math.max : Math.min)(
       CARTA_WIDTH / imagen.width,
       CARTA_HEIGHT / imagen.height,
     );
@@ -74,333 +576,33 @@ export function pintarFondo(
       height,
     );
   }
-  if (opciones.overlayOpacidad > 0) {
-    ctx.globalAlpha = opciones.overlayOpacidad;
-    ctx.fillStyle = opciones.overlayColor;
+  if (tema.overlayOpacidad > 0) {
+    ctx.globalAlpha = tema.overlayOpacidad;
+    ctx.fillStyle = tema.overlayColor;
     ctx.fillRect(0, 0, CARTA_WIDTH, CARTA_HEIGHT);
   }
   ctx.restore();
 }
 
-/**
- * Parte un texto en líneas que caben en `maxWidth` y en `maxChars` caracteres. Respeta los saltos de
- * línea manuales; una palabra que no cabe sola se corta.
- */
-export function envolver(
-  ctx: CanvasRenderingContext2D,
-  text: string,
-  maxWidth: number,
-  maxChars: number = CUERPO.maxCharsPerLine,
-): string[] {
-  const fits = (line: string) =>
-    line.length <= maxChars && ctx.measureText(line).width <= maxWidth;
-  const lines: string[] = [];
-  for (const paragraph of text.replace(/\r/g, "").split("\n")) {
-    let line = "";
-    for (const word of paragraph.split(/\s+/).filter(Boolean)) {
-      const candidate = line ? `${line} ${word}` : word;
-      if (fits(candidate)) {
-        line = candidate;
-        continue;
-      }
-      if (line) lines.push(line);
-      // Palabra demasiado larga: se corta por caracteres.
-      let rest = word;
-      while (!fits(rest)) {
-        let cut = rest.length - 1;
-        while (cut > 1 && !fits(rest.slice(0, cut))) cut--;
-        lines.push(rest.slice(0, cut));
-        rest = rest.slice(cut);
-      }
-      line = rest;
-    }
-    lines.push(line);
-  }
-  return lines;
-}
-
-interface Bloque {
-  encabezado: string[];
-  lineas: string[];
-  /** Estrofa que se guarda para esta parte (si una estrofa se parte entre páginas, cada trozo es una). */
-  estrofa: Estrofa;
-}
-
-export interface PaginaMaquetada {
-  conTitulo: boolean;
-  conFecha: boolean;
-  bloques: Bloque[];
-}
-
-export interface Maquetacion {
-  paginas: PaginaMaquetada[];
-  tituloSize: number;
-  cuerpoSize: number;
-  gap: number;
-  /** Problemas que impiden guardar (título demasiado largo, texto que no cabe…). */
-  errores: string[];
-  /** Ajustes que se han hecho (tamaño reducido, páginas añadidas). */
-  avisos: string[];
-  /** Contenido a guardar: las páginas ya maquetadas (una por imagen). */
-  contenido: CartaContenido;
-}
-
-/** Combinaciones de tamaño de cuerpo y espacio entre estrofas, en el orden del §6 del formato. */
-function* ajustes(): Generator<[number, number]> {
-  for (let size = CUERPO.size; size >= CUERPO.minSize; size -= 2)
-    yield [size, GAP_ESTROFAS];
-  for (let gap = GAP_ESTROFAS - 10; gap >= GAP_ESTROFAS_MIN; gap -= 10)
-    yield [CUERPO.minSize, gap];
-}
-
-/**
- * Maqueta una carta según el formato:
- * 1. Título en una línea, de 80 px (hasta 72 si no cabe).
- * 2. Cuerpo de 48 px; si no cabe, se reduce hasta 40 px y después el espacio entre estrofas de 60 a 40 px.
- * 3. Si aún no cabe, lo que sobra pasa a páginas nuevas (nunca por debajo de 40 px).
- * El tamaño es el mismo en todas las páginas. El título va en la primera; la fecha y la firma, en la última.
- */
-export function maquetar(
-  ctx: CanvasRenderingContext2D,
-  borrador: Omit<CartaContenido, "version">,
-): Maquetacion {
-  const tema = temaCompleto(borrador.tema);
-  const errores: string[] = [];
-  const avisos: string[] = [];
-  const titulo = borrador.titulo.trim();
-
-  let tituloSize: number = TITULO.size;
-  ctx.font = font(TITULO.weight, tituloSize, tema.fontTitulo);
-  while (
-    tituloSize > TITULO.minSize &&
-    ctx.measureText(titulo).width > AREA.width
-  ) {
-    tituloSize -= 2;
-    ctx.font = font(TITULO.weight, tituloSize, tema.fontTitulo);
-  }
-  if (!titulo) errores.push("Escribe un título");
-  else if (ctx.measureText(titulo).width > AREA.width)
-    errores.push("El título no cabe en una línea: acórtalo");
-  const tituloAlto = tituloSize * TITULO.lineHeight + GAP_TITULO_CUERPO;
-
-  const fuentes: Estrofa[][] = borrador.paginas
-    .map((p) => p.estrofas.filter((e) => e.texto.trim()))
-    .filter((estrofas) => estrofas.length > 0);
-  if (fuentes.length === 0) errores.push("Escribe al menos una estrofa");
-
-  const bloquesCon = (size: number): Bloque[][] =>
-    fuentes.map((estrofas) =>
-      estrofas.map((estrofa) => {
-        ctx.font = font(CUERPO.encabezadoWeight, size, tema.fontCuerpo);
-        const encabezado = estrofa.encabezado?.trim()
-          ? envolver(ctx, estrofa.encabezado.trim(), AREA.width)
-          : [];
-        ctx.font = font(CUERPO.weight, size, tema.fontCuerpo);
-        return {
-          encabezado,
-          lineas: envolver(ctx, estrofa.texto.trim(), AREA.width),
-          estrofa,
-        };
-      }),
-    );
-  const alto = (bloques: Bloque[], size: number, gap: number) =>
-    bloques.reduce(
-      (sum, b, i) =>
-        sum +
-        (i > 0 ? gap : 0) +
-        (b.encabezado.length + b.lineas.length) * size * CUERPO.lineHeight,
-      0,
-    );
-  const capacidad = (i: number) => AREA.height - (i === 0 ? tituloAlto : 0);
-
-  // 1 y 2: el mayor tamaño con el que caben todas las páginas.
-  let elegido: [number, number] | null = null;
-  for (const [size, gap] of ajustes()) {
-    const bloques = bloquesCon(size);
-    if (bloques.every((b, i) => alto(b, size, gap) <= capacidad(i))) {
-      elegido = [size, gap];
-      break;
-    }
-  }
-  const [cuerpoSize, gap] = elegido ?? [CUERPO.minSize, GAP_ESTROFAS_MIN];
-  if (cuerpoSize < CUERPO.size)
-    avisos.push(`Para que quepa, el texto se ha reducido a ${cuerpoSize} px.`);
-
-  // 3: reparto en páginas (respetando las páginas que puso la persona).
-  const lineaAlto = cuerpoSize * CUERPO.lineHeight;
-  const paginas: PaginaMaquetada[] = [];
-  for (const bloquesPagina of bloquesCon(cuerpoSize)) {
-    let actual: PaginaMaquetada = {
-      conTitulo: paginas.length === 0,
-      conFecha: false,
-      bloques: [],
-    };
-    paginas.push(actual);
-    let usado = 0;
-    const nueva = () => {
-      actual = { conTitulo: false, conFecha: false, bloques: [] };
-      paginas.push(actual);
-      usado = 0;
-    };
-    for (const bloque of bloquesPagina) {
-      const libre = () =>
-        capacidad(paginas.length - 1) -
-        usado -
-        (actual.bloques.length ? gap : 0);
-      const altoBloque =
-        (bloque.encabezado.length + bloque.lineas.length) * lineaAlto;
-      if (altoBloque <= libre()) {
-        usado += (actual.bloques.length ? gap : 0) + altoBloque;
-        actual.bloques.push(bloque);
-        continue;
-      }
-      if (altoBloque <= AREA.height && actual.bloques.length > 0) {
-        nueva();
-        usado = altoBloque;
-        actual.bloques.push(bloque);
-        continue;
-      }
-      // La estrofa no cabe ni en una página entera: se parte por líneas.
-      let lineas = [
-        ...bloque.encabezado.map((l) => `\u0000${l}`),
-        ...bloque.lineas,
-      ];
-      let primera = true;
-      while (lineas.length > 0) {
-        const caben = Math.floor(libre() / lineaAlto);
-        if (caben < 1) {
-          nueva();
-          continue;
-        }
-        const trozo = lineas.slice(0, caben);
-        lineas = lineas.slice(caben);
-        const encabezado = trozo
-          .filter((l) => l.startsWith("\u0000"))
-          .map((l) => l.slice(1));
-        const texto = trozo.filter((l) => !l.startsWith("\u0000"));
-        usado += (actual.bloques.length ? gap : 0) + trozo.length * lineaAlto;
-        actual.bloques.push({
-          encabezado,
-          lineas: texto,
-          estrofa: {
-            ...(primera && bloque.estrofa.encabezado
-              ? { encabezado: bloque.estrofa.encabezado }
-              : {}),
-            texto: texto.join("\n"),
-          },
-        });
-        primera = false;
-        if (lineas.length > 0) nueva();
-      }
-    }
-  }
-  const vacias = paginas.filter((p) => p.bloques.length === 0);
-  for (const vacia of vacias) {
-    if (!vacia.conTitulo) paginas.splice(paginas.indexOf(vacia), 1);
-  }
-  if (paginas.length > 0) paginas[paginas.length - 1].conFecha = true;
-  if (paginas.length > fuentes.length && fuentes.length > 0)
-    avisos.push(
-      `No cabía en ${fuentes.length === 1 ? "una página" : `${fuentes.length} páginas`}: se ha repartido en ${paginas.length}.`,
-    );
-  if (paginas.length > LIMITES.paginas)
-    errores.push(
-      `El texto es demasiado largo: ocupa ${paginas.length} páginas y el máximo es ${LIMITES.paginas}.`,
-    );
-
-  const contenido: CartaContenido = {
-    version: 1,
-    titulo,
-    paginas: paginas.map((p): Pagina => ({
-      estrofas: p.bloques.map((b) => b.estrofa),
-    })),
-    fecha: borrador.fecha || null,
-    firma: borrador.firma?.trim() || null,
-    tema: borrador.tema,
-  };
-  return { paginas, tituloSize, cuerpoSize, gap, errores, avisos, contenido };
-}
-
-/** Dibuja una página de la carta (fondo, overlay y texto) en un canvas de 1080 × 1920. */
+/** Dibuja una página de la carta (fondo, velo y textos) en un canvas de 1080 × 1920. */
 export function dibujarPagina(
   canvas: HTMLCanvasElement,
   fondo: Imagen | null,
   maquetacion: Maquetacion,
   indice: number,
 ): void {
-  const { contenido, tituloSize, cuerpoSize, gap } = maquetacion;
-  const pagina = maquetacion.paginas[indice];
-  const tema = temaCompleto(contenido.tema);
   canvas.width = CARTA_WIDTH;
   canvas.height = CARTA_HEIGHT;
   const ctx = canvas.getContext("2d")!;
-  pintarFondo(ctx, fondo, {
-    ajuste: tema.ajusteFondo,
-    relleno: tema.fondoRelleno,
-    overlayColor: tema.overlayColor,
-    overlayOpacidad: tema.overlayOpacidad,
-  });
+  pintarFondo(ctx, fondo, maquetacion.tema);
+  const pagina = maquetacion.paginas[indice];
   if (!pagina) return;
-
   ctx.save();
-  ctx.fillStyle = tema.colorTexto;
-  ctx.shadowColor = TEXTO_SOMBRA.color;
-  ctx.shadowOffsetX = TEXTO_SOMBRA.offsetX;
-  ctx.shadowOffsetY = TEXTO_SOMBRA.offsetY;
-  ctx.shadowBlur = TEXTO_SOMBRA.blur;
   ctx.textBaseline = "middle";
-  const left = tema.alineacion === "left";
-  ctx.textAlign = left ? "left" : "center";
-  const x = left ? AREA.x : CARTA_WIDTH / 2;
-
-  let top: number = AREA.y;
-  if (pagina.conTitulo) {
-    ctx.font = font(TITULO.weight, tituloSize, tema.fontTitulo);
-    const alto = tituloSize * TITULO.lineHeight;
-    // El título siempre centrado, como en el formato.
-    ctx.textAlign = "center";
-    ctx.fillText(contenido.titulo, CARTA_WIDTH / 2, top + alto / 2);
-    ctx.textAlign = left ? "left" : "center";
-    top += alto + GAP_TITULO_CUERPO;
-  }
-
-  // El cuerpo se centra en vertical en el espacio que queda.
-  const lineaAlto = cuerpoSize * CUERPO.lineHeight;
-  const altoCuerpo = pagina.bloques.reduce(
-    (sum, b, i) =>
-      sum +
-      (i > 0 ? gap : 0) +
-      (b.encabezado.length + b.lineas.length) * lineaAlto,
-    0,
-  );
-  let y = top + Math.max(0, (AREA.y + AREA.height - top - altoCuerpo) / 2);
-  pagina.bloques.forEach((bloque, i) => {
-    if (i > 0) y += gap;
-    ctx.font = font(CUERPO.encabezadoWeight, cuerpoSize, tema.fontCuerpo);
-    for (const linea of bloque.encabezado) {
-      ctx.fillText(linea, x, y + lineaAlto / 2);
-      y += lineaAlto;
-    }
-    ctx.font = font(CUERPO.weight, cuerpoSize, tema.fontCuerpo);
-    for (const linea of bloque.lineas) {
-      ctx.fillText(linea, x, y + lineaAlto / 2);
-      y += lineaAlto;
-    }
-  });
-
-  if (pagina.conFecha) {
-    const lineas = [
-      contenido.fecha ? formatoFecha(contenido.fecha) : null,
-      contenido.firma,
-    ].filter((l): l is string => !!l);
-    const alto = FECHA.size * FECHA.lineHeight;
-    ctx.font = font(FECHA.weight, FECHA.size, tema.fontCuerpo);
-    ctx.textAlign = "right";
-    let yFecha = CARTA_HEIGHT - FECHA.bottom - lineas.length * alto;
-    for (const linea of lineas) {
-      ctx.fillText(linea, AREA.x + AREA.width, yFecha + alto / 2);
-      yFecha += alto;
-    }
+  for (const linea of pagina.lineas) {
+    ctx.font = linea.font;
+    ctx.fillStyle = linea.color;
+    dibujarTexto(ctx, linea.texto, linea.x, linea.y, linea.espaciado);
   }
   ctx.restore();
 }
@@ -419,13 +621,14 @@ function hexRgb(hex: string): [number, number, number] {
 }
 
 /**
- * Contraste (WCAG) entre el color del texto y el fondo ya pintado (con overlay) en una zona del canvas.
- * Devuelve el del 10 % de puntos con peor contraste, para no fiarse de la media cuando hay zonas claras.
+ * Contraste (WCAG) entre un color de texto y el fondo ya pintado (con el velo) en una zona del canvas.
+ * Devuelve el del 10 % de puntos con peor contraste, para no fiarse de la media cuando hay zonas claras
+ * y oscuras.
  */
 export function contraste(
   canvas: HTMLCanvasElement,
   colorTexto: string,
-  zona: { x: number; y: number; width: number; height: number } = AREA,
+  zona: Caja,
 ): number {
   const sample = document.createElement("canvas");
   sample.width = Math.max(1, Math.round(zona.width / 10));
@@ -452,6 +655,37 @@ export function contraste(
   }
   ratios.sort((a, b) => a - b);
   return ratios[Math.floor(ratios.length * 0.1)] ?? 21;
+}
+
+/**
+ * El peor contraste de cada componente con el fondo (`fondo`: un canvas con el fondo y el velo ya
+ * pintados) en todas las páginas donde aparece.
+ */
+export function contrastes(
+  fondo: HTMLCanvasElement,
+  maquetacion: Maquetacion,
+): Partial<Record<ComponenteId, number>> {
+  const peor: Partial<Record<ComponenteId, number>> = {};
+  for (const pagina of maquetacion.paginas) {
+    for (const id of COMPONENTES) {
+      const caja = pagina.textos[id];
+      if (!caja) continue;
+      // Solo la parte que queda dentro de la carta.
+      const x = Math.max(0, caja.x);
+      const y = Math.max(0, caja.y);
+      const width = Math.min(CARTA_WIDTH, caja.x + caja.width) - x;
+      const height = Math.min(CARTA_HEIGHT, caja.y + caja.height) - y;
+      if (width < 1 || height < 1) continue;
+      const c = contraste(fondo, maquetacion.estilos[id].color, {
+        x,
+        y,
+        width,
+        height,
+      });
+      peor[id] = Math.min(peor[id] ?? Infinity, c);
+    }
+  }
+  return peor;
 }
 
 /** Vercel no acepta peticiones de más de 4,5 MB: se deja margen para el resto del formulario. */

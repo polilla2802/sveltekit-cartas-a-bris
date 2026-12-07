@@ -39,7 +39,6 @@
     dibujarPagina,
     exportarJpeg,
     maquetar,
-    pintarFondo,
     variantesUsadas,
     type Caja,
     type Maquetacion,
@@ -377,14 +376,13 @@
   }
 
   function contrasteBajo(m: Maquetacion): [TextoId, number][] {
-    const base = document.createElement("canvas");
-    base.width = CARTA_WIDTH;
-    base.height = CARTA_HEIGHT;
-    pintarFondo(base.getContext("2d")!, fondo, m.tema);
-    return (Object.entries(contrastes(base, m)) as [TextoId, number][]).filter(
+    return (Object.entries(contrastes(fondo, m)) as [TextoId, number][]).filter(
       ([, c]) => c < CONTRASTE_MINIMO,
     );
   }
+
+  /** El velo solo cubre la caja del contenido: solo ayuda al contenido y a sus subtítulos. */
+  const conVelo = (id: TextoId) => id === "contenido" || id === "subtitulo";
 
   $effect(() => {
     // Dependencias: los textos, sus estilos, el tema y el fondo.
@@ -1024,8 +1022,9 @@
           {#each bajoContraste as [id, c] (id)}
             <small class="text-red-500"
               >{ETIQUETA[id]}: poco contraste con el fondo ({c.toFixed(1)}:1,
-              mínimo {CONTRASTE_MINIMO}:1). Cambia su color o pon un velo en
-              «Fondo».</small
+              mínimo {CONTRASTE_MINIMO}:1). {conVelo(id)
+                ? "Cambia su color o pon un velo detrás del contenido en «Fondo»."
+                : "Cambia su color."}</small
             >
           {/each}
           {#if fuentesFallidas.length > 0}
@@ -1137,7 +1136,7 @@
       <details class="grupo">
         <summary>Fondo</summary>
         <label>
-          Velo sobre el fondo: {Math.round(tema.overlayOpacidad * 100)} %
+          Velo detrás del contenido: {Math.round(tema.overlayOpacidad * 100)} %
           <input
             type="range"
             min="0"
@@ -1146,8 +1145,10 @@
             bind:value={tema.overlayOpacidad}
           />
           <small
-            >Un velo claro detrás de un texto oscuro (o uno oscuro detrás de un
-            texto claro) hace que se lea mejor.</small
+            >Un recuadro de color que cubre la caja del contenido (no toda la
+            carta): claro detrás de un texto oscuro, u oscuro detrás de uno
+            claro, hace que se lea mejor. Al 100 % es opaco, como una hoja de
+            papel.</small
           >
         </label>
         {#if tema.overlayOpacidad > 0}

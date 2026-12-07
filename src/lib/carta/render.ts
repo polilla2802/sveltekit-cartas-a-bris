@@ -12,6 +12,7 @@ import {
   ETIQUETA,
   JPEG_QUALITY,
   LIMITES,
+  RADIO_VELO,
   RELLENO_CONTENIDO,
   SEPARACION_SUBTITULO,
   SUBTITULO_MIN_SIZE,
@@ -598,7 +599,7 @@ export function maquetar(
 
 /**
  * Fondo de la carta: la imagen a sangre (`cover`, centrada) o entera (`contain`) sobre el color de
- * relleno y, si se eligió, el velo que aclara u oscurece el fondo para que el texto se lea.
+ * relleno. El velo no va aquí: solo cubre la caja del contenido (`pintarVelo`).
  */
 export function pintarFondo(
   ctx: CanvasRenderingContext2D,
@@ -624,15 +625,44 @@ export function pintarFondo(
       height,
     );
   }
-  if (tema.overlayOpacidad > 0) {
-    ctx.globalAlpha = tema.overlayOpacidad;
-    ctx.fillStyle = tema.overlayColor;
-    ctx.fillRect(0, 0, CARTA_WIDTH, CARTA_HEIGHT);
-  }
   ctx.restore();
 }
 
-/** Dibuja una página de la carta (fondo, velo y textos) en un canvas de 1080 × 1920. */
+/**
+ * Velo detrás del contenido: un recuadro del color y la opacidad elegidos, con las esquinas
+ * redondeadas, que cubre la caja del contenido para que su texto se lea sobre el fondo.
+ */
+export function pintarVelo(
+  ctx: CanvasRenderingContext2D,
+  tema: Required<TemaCarta>,
+  caja: Caja,
+): void {
+  if (tema.overlayOpacidad <= 0) return;
+  ctx.save();
+  ctx.globalAlpha = Math.min(1, tema.overlayOpacidad);
+  ctx.fillStyle = tema.overlayColor;
+  ctx.beginPath();
+  const radio = Math.min(RADIO_VELO, caja.width / 2, caja.height / 2);
+  if (typeof ctx.roundRect === "function")
+    ctx.roundRect(caja.x, caja.y, caja.width, caja.height, radio);
+  else ctx.rect(caja.x, caja.y, caja.width, caja.height);
+  ctx.fill();
+  ctx.restore();
+}
+
+/** Fondo de una página con el velo sobre su caja del contenido. */
+function pintarBase(
+  ctx: CanvasRenderingContext2D,
+  fondo: Imagen | null,
+  maquetacion: Maquetacion,
+  pagina: PaginaMaquetada | undefined,
+): void {
+  pintarFondo(ctx, fondo, maquetacion.tema);
+  const caja = pagina?.marcos.contenido;
+  if (caja) pintarVelo(ctx, maquetacion.tema, caja);
+}
+
+/** Dibuja una página de la carta (fondo, velo detrás del contenido y textos) en un canvas de 1080 × 1920. */
 export function dibujarPagina(
   canvas: HTMLCanvasElement,
   fondo: Imagen | null,
@@ -642,8 +672,8 @@ export function dibujarPagina(
   canvas.width = CARTA_WIDTH;
   canvas.height = CARTA_HEIGHT;
   const ctx = canvas.getContext("2d")!;
-  pintarFondo(ctx, fondo, maquetacion.tema);
   const pagina = maquetacion.paginas[indice];
+  pintarBase(ctx, fondo, maquetacion, pagina);
   if (!pagina) return;
   ctx.save();
   ctx.textBaseline = "middle";
@@ -676,7 +706,7 @@ function hexRgb(hex: string): [number, number, number] {
 }
 
 /**
- * Contraste (WCAG) entre un color de texto y el fondo ya pintado (con el velo) en una zona del canvas.
+ * Contraste (WCAG) entre un color de texto y el fondo ya pintado (con su velo) en una zona del canvas.
  * Devuelve el del 10 % de puntos con peor contraste, para no fiarse de la media cuando hay zonas claras
  * y oscuras.
  */
@@ -713,11 +743,12 @@ export function contraste(
 }
 
 /**
- * El peor contraste de cada componente con el fondo (`fondo`: un canvas con el fondo y el velo ya
- * pintados) en todas las páginas donde aparece.
+ * El peor contraste de cada texto con el fondo de la carta (`fondo`: la imagen del diseño) en todas las
+ * páginas donde aparece. En cada página se pinta el fondo con su velo, que solo cubre la caja del
+ * contenido: el autor, el título y la fecha se comparan con el fondo sin velo.
  */
 export function contrastes(
-  fondo: HTMLCanvasElement,
+  fondo: Imagen | null,
   maquetacion: Maquetacion,
 ): Partial<Record<TextoId, number>> {
   const { estilos } = maquetacion;
@@ -729,7 +760,12 @@ export function contrastes(
     fecha: estilos.fecha.color,
   };
   const peor: Partial<Record<TextoId, number>> = {};
+  const base = document.createElement("canvas");
+  base.width = CARTA_WIDTH;
+  base.height = CARTA_HEIGHT;
+  const ctx = base.getContext("2d")!;
   for (const pagina of maquetacion.paginas) {
+    pintarBase(ctx, fondo, maquetacion, pagina);
     for (const id of TEXTOS) {
       const caja = pagina.textos[id];
       if (!caja) continue;
@@ -739,7 +775,7 @@ export function contrastes(
       const width = Math.min(CARTA_WIDTH, caja.x + caja.width) - x;
       const height = Math.min(CARTA_HEIGHT, caja.y + caja.height) - y;
       if (width < 1 || height < 1) continue;
-      const c = contraste(fondo, color[id], {
+      const c = contraste(base, color[id], {
         x,
         y,
         width,

@@ -4,3 +4,5 @@
 .claude/skills/
 .windsurf/skills/
 skills-lock.json
+# Catálogo de Google Fonts generado por scripts/google-fonts.mjs (una fuente por línea).
+src/lib/carta/fuentes-google.json

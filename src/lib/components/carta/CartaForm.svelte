@@ -3,43 +3,52 @@
   import { onDestroy, onMount, tick } from "svelte";
   import { apiFetch, readApiError } from "#lib/api.ts";
   import UserPicker from "#lib/components/forms/UserPicker.svelte";
+  import ControlesTipografia from "#lib/components/carta/ControlesTipografia.svelte";
   import type { FrameDesign, FrameFinalized } from "#lib/types/frame.ts";
   import {
+    ALINEACIONES,
     CARTA_HEIGHT,
     CARTA_WIDTH,
     COMPONENTE,
     CONTRASTE_MINIMO,
+    ESCALA_SUBTITULO,
+    ETIQUETA,
     LIMITES,
     TEMA_POR_DEFECTO,
     VELO_MAX,
-    aVersion2,
+    aVersion3,
     estilosCompletos,
     estilosPorDefecto,
     nombreArchivo,
     slug,
+    type Alineacion,
     type CartaContenido,
     type ComponenteId,
+    type Estilos,
     type Estrofa,
-    type EstiloComponente,
     type TemaCarta,
+    type TextoId,
+    type Tipografia,
   } from "#lib/carta/formato.ts";
+  import { cargarFuentes } from "#lib/carta/google-fonts.ts";
   import {
     cargarFondo,
-    cargarFuentes,
     contrastes,
     descargarPng,
     dibujarPagina,
     exportarJpeg,
     maquetar,
     pintarFondo,
+    variantesUsadas,
     type Caja,
     type Maquetacion,
   } from "#lib/carta/render.ts";
 
   // «Escribir carta»: autor, título, contenido y fecha en las posiciones del formato estándar
-  // (docs/formato-cartas.md). Al elegir un texto en la carta se cambia su tamaño y su color, y con su
-  // indicador se mueve. Se exporta una imagen 1080 × 1920 por página y se guarda junto con el
-  // contenido, para poder volver a editarla.
+  // (docs/formato-cartas.md). Al elegir un texto en la carta se cambian su fuente (de Google Fonts), su
+  // estilo, su tamaño y su color, y con su indicador se mueve. Los subtítulos de las estrofas tienen su
+  // propio estilo. Se exporta una imagen 1080 × 1920 por página y se guarda junto con el contenido,
+  // para poder volver a editarla.
   interface Props {
     designId?: string;
     /** Carta hecha con este formulario que se vuelve a abrir (?cardId=). */
@@ -56,9 +65,8 @@
     onsaved,
   }: Props = $props();
 
-  type Estilos = Record<ComponenteId, EstiloComponente>;
   interface Borrador {
-    version: 2;
+    version: 3;
     designId: string;
     autor: string;
     titulo: string;
@@ -78,6 +86,19 @@
   const CAPAS: ComponenteId[] = ["contenido", "autor", "titulo", "fecha"];
   /** Distancia (px de la carta) a la que un texto se pega al centro al arrastrarlo. */
   const IMAN = 12;
+  /** «Fuente del título», «Color de los subtítulos»… */
+  const DE: Record<TextoId, string> = {
+    autor: "del autor",
+    titulo: "del título",
+    contenido: "del contenido",
+    subtitulo: "de los subtítulos",
+    fecha: "de la fecha",
+  };
+  const ALINEACION: Record<Alineacion, { label: string; icon: string }> = {
+    left: { label: "A la izquierda", icon: "bi:text-left" },
+    center: { label: "Centrado", icon: "bi:text-center" },
+    right: { label: "A la derecha", icon: "bi:text-right" },
+  };
 
   function hoy() {
     const d = new Date();
@@ -101,7 +122,7 @@
   let fecha = $state(hoy());
   let tema: Required<TemaCarta> = $state({ ...TEMA_POR_DEFECTO });
   let estilos: Estilos = $state(estilosPorDefecto());
-  let seleccionado: ComponenteId | null = $state(null);
+  let seleccionado: TextoId | null = $state(null);
   let arrastrando: ComponenteId | null = $state(null);
   let guia = $state(false);
 
@@ -115,7 +136,9 @@
 
   let maquetacion: Maquetacion | null = $state.raw(null);
   /** Textos con poco contraste con el fondo y su contraste. */
-  let bajoContraste: [ComponenteId, number][] = $state([]);
+  let bajoContraste: [TextoId, number][] = $state([]);
+  /** Fuentes de Google Fonts que no se pudieron cargar (se verían con otra letra). */
+  let fuentesFallidas: string[] = $state([]);
   let canvases: HTMLCanvasElement[] = $state([]);
   let pendingDraft: Borrador | null = $state(null);
 
@@ -125,6 +148,7 @@
   let frame = 0;
   let draftTimer: ReturnType<typeof setTimeout> | undefined;
   let contrasteTimer: ReturnType<typeof setTimeout> | undefined;
+  let fuentesTimer: ReturnType<typeof setTimeout> | undefined;
   let arrastre: {
     id: ComponenteId;
     pointerId: number;
@@ -139,7 +163,7 @@
     // Si una fuente (o una parte de ella) termina de cargarse después, se vuelve a dibujar.
     document.fonts.addEventListener("loadingdone", pedirRender);
     (async () => {
-      await cargarFuentes();
+      await cargarFuentes(variantesUsadas(estilosPorDefecto()));
       const response = await apiFetch("/api/frames/designs");
       if (response.ok) designs = (await response.json()).frameDesigns;
       if (editingCardId) await loadCard(editingCardId);
@@ -157,6 +181,7 @@
     if (frame) cancelAnimationFrame(frame);
     clearTimeout(draftTimer);
     clearTimeout(contrasteTimer);
+    clearTimeout(fuentesTimer);
   });
 
   async function loadDesign(id: string) {
@@ -201,7 +226,7 @@
       createdForId = frameFinalized.createdFor ?? "";
       currentTrack = frameFinalized.trackId;
       isPublic = !!frameFinalized.isPublic;
-      applyContent(aVersion2(content));
+      applyContent(aVersion3(content));
       await loadDesign(designId);
     } catch (e) {
       loadError = `No se pudo abrir la carta: ${(e as Error).message}`;
@@ -215,19 +240,21 @@
     try {
       const draft = JSON.parse(localStorage.getItem(draftKey) ?? "null");
       if (!draft || typeof draft !== "object") return null;
-      if (draft.version === 2 && Array.isArray(draft.estrofas)) return draft;
-      if (!Array.isArray(draft.paginas)) return null;
-      // Borrador de la versión anterior del formulario (páginas, firma y otro estilo).
-      const content = aVersion2({ ...draft, version: 1 });
+      if (draft.version === 3 && Array.isArray(draft.estrofas)) return draft;
+      // Borradores de versiones anteriores del formulario: la 2 (fuentes fijas) y la 1 (páginas y firma).
+      if (draft.version !== 2 && !Array.isArray(draft.paginas)) return null;
+      const content = aVersion3(
+        draft.version === 2 ? draft : { ...draft, version: 1 },
+      );
       return {
-        version: 2,
+        version: 3,
         designId: draft.designId ?? "",
         autor: content.autor ?? "",
         titulo: content.titulo,
         estrofas: content.estrofas,
         fecha: content.fecha ?? "",
         tema: { ...TEMA_POR_DEFECTO, ...content.tema },
-        componentes: estilosPorDefecto(),
+        componentes: estilosCompletos(content.componentes),
         form: draft.form ?? {
           name: "",
           createdForId: "",
@@ -249,7 +276,7 @@
       try {
         if (!hasText) return localStorage.removeItem(draftKey);
         const draft: Borrador = {
-          version: 2,
+          version: 3,
           designId,
           autor,
           titulo,
@@ -271,7 +298,7 @@
     pendingDraft = null;
     if (!draft) return;
     applyContent({
-      version: 2,
+      version: 3,
       autor: draft.autor,
       titulo: draft.titulo,
       estrofas: draft.estrofas,
@@ -338,14 +365,14 @@
     }, 250);
   }
 
-  function contrasteBajo(m: Maquetacion): [ComponenteId, number][] {
+  function contrasteBajo(m: Maquetacion): [TextoId, number][] {
     const base = document.createElement("canvas");
     base.width = CARTA_WIDTH;
     base.height = CARTA_HEIGHT;
     pintarFondo(base.getContext("2d")!, fondo, m.tema);
-    return (
-      Object.entries(contrastes(base, m)) as [ComponenteId, number][]
-    ).filter(([, c]) => c < CONTRASTE_MINIMO);
+    return (Object.entries(contrastes(base, m)) as [TextoId, number][]).filter(
+      ([, c]) => c < CONTRASTE_MINIMO,
+    );
   }
 
   $effect(() => {
@@ -353,6 +380,18 @@
     JSON.stringify([autor, titulo, estrofas, fecha, tema, estilos]);
     void fondo;
     if (ready) pedirRender();
+  });
+
+  // Carga las fuentes que usan los textos (con sus caracteres) y vuelve a dibujar.
+  $effect(() => {
+    const variantes = variantesUsadas(estilos);
+    const texto = textoCompleto();
+    if (!ready) return;
+    clearTimeout(fuentesTimer);
+    fuentesTimer = setTimeout(async () => {
+      fuentesFallidas = await cargarFuentes(variantes, texto);
+      pedirRender();
+    }, 250);
   });
 
   $effect(() => {
@@ -376,7 +415,11 @@
     `left: ${(c.x / CARTA_WIDTH) * 100}%; top: ${(c.y / CARTA_HEIGHT) * 100}%; ` +
     `width: ${(c.width / CARTA_WIDTH) * 100}%; height: ${(c.height / CARTA_HEIGHT) * 100}%`;
 
-  const nombre = (id: ComponenteId) => COMPONENTE[id].label.toLowerCase();
+  const nombre = (id: TextoId) => ETIQUETA[id].toLowerCase();
+
+  /** Tipografía de un texto: la de los subtítulos va dentro del contenido. */
+  const tipografiaDe = (id: TextoId): Tipografia =>
+    id === "subtitulo" ? estilos.contenido.subtitulo : estilos[id];
 
   // --- Mover con el indicador ---
 
@@ -435,10 +478,22 @@
     estilos[id].y = clamp(estilos[id].y + d[1], 0, CARTA_HEIGHT);
   }
 
-  // --- Tamaño, color y posición del texto elegido ---
+  // --- Fuente, tamaño, color y posición del texto elegido ---
+
+  function cambiarTipografia(id: TextoId, cambios: Partial<Tipografia>) {
+    Object.assign(tipografiaDe(id), cambios);
+  }
 
   function cambiarTamano(id: ComponenteId, value: string) {
     estilos[id].size = Number(value);
+  }
+
+  /** Los subtítulos siguen el color del contenido mientras no se les ponga otro. */
+  function cambiarColor(id: ComponenteId, color: string) {
+    const contenido = estilos.contenido;
+    if (id === "contenido" && contenido.subtitulo.color === contenido.color)
+      contenido.subtitulo.color = color;
+    estilos[id].color = color;
   }
 
   function cambiarAutomatico(automatico: boolean) {
@@ -451,8 +506,16 @@
     estilos[id].x = CARTA_WIDTH / 2;
   }
 
-  function restablecer(id: ComponenteId) {
-    estilos[id] = { ...COMPONENTE[id].defecto };
+  function restablecer(id: TextoId) {
+    const defecto = estilosPorDefecto();
+    if (id === "subtitulo")
+      estilos.contenido.subtitulo = defecto.contenido.subtitulo;
+    else if (id === "contenido")
+      estilos.contenido = {
+        ...defecto.contenido,
+        subtitulo: $state.snapshot(estilos.contenido.subtitulo),
+      };
+    else estilos[id] = defecto[id];
   }
 
   function restablecerTodo() {
@@ -475,7 +538,10 @@
 
   /** Maqueta con las fuentes ya cargadas para exportar. */
   async function maquetarFinal(): Promise<Maquetacion> {
-    await cargarFuentes(textoCompleto());
+    fuentesFallidas = await cargarFuentes(
+      variantesUsadas($state.snapshot(estilos)),
+      textoCompleto(),
+    );
     const m = maquetar(medidor(), contenidoActual());
     maquetacion = m;
     return m;
@@ -491,7 +557,7 @@
 
   function contenidoParaGuardar(): CartaContenido {
     return {
-      version: 2,
+      version: 3,
       autor: autor.trim() || null,
       titulo: titulo.trim(),
       estrofas: estrofas
@@ -533,6 +599,13 @@
       saveError = m.errores.join(". ");
       return;
     }
+    if (
+      fuentesFallidas.length > 0 &&
+      !confirm(
+        `No se pudo cargar ${fuentesFallidas.join(", ")} de Google Fonts: la carta se guardaría con otra letra parecida. ¿Guardar igualmente?`,
+      )
+    )
+      return;
     const bajos = contrasteBajo(m);
     if (
       bajos.length > 0 &&
@@ -601,69 +674,160 @@
 
   <form class="composer" onsubmit={save}>
     <section class="lienzo" aria-label="Vista previa de la carta">
-      <div class="barra" role="toolbar" aria-label="Estilo del texto elegido">
+      <div class="barra" role="group" aria-label="Estilo del texto elegido">
         {#if seleccionado}
           {@const sel = seleccionado}
-          {@const def = COMPONENTE[sel]}
           {@const dibujado = maquetacion?.tamanos[sel]}
-          {@const elegido = estilos[sel].size}
-          <strong>{def.label}</strong>
-          <label class="tamano">
-            Tamaño
-            <input
-              type="range"
-              min={def.minSize}
-              max={def.maxSize}
-              step="1"
-              value={elegido ?? dibujado ?? def.minSize}
-              oninput={(e) => cambiarTamano(sel, e.currentTarget.value)}
-            />
-            <span class="valor">{elegido ?? dibujado ?? def.minSize} px</span>
-          </label>
-          {#if sel === "contenido"}
-            <label class="checkbox">
-              <input
-                type="checkbox"
-                checked={estilos.contenido.size === null}
-                onchange={(e) => cambiarAutomatico(e.currentTarget.checked)}
-              />
-              Automático
-            </label>
-          {/if}
-          <label class="color">
-            Color
-            <input type="color" bind:value={estilos[sel].color} />
-          </label>
-          <button type="button" class="mini" onclick={() => centrar(sel)}
-            >Centrar</button
-          >
-          <button type="button" class="mini" onclick={() => restablecer(sel)}
-            >Restablecer</button
-          >
-          <button
-            type="button"
-            class="mini cerrar"
-            aria-label="Dejar de editar este texto"
-            onclick={() => (seleccionado = null)}>✕</button
-          >
-          {#if sel === "contenido" && elegido === null}
+          <div class="cabecera">
+            <strong>{ETIQUETA[sel]}</strong>
+            {#if sel === "contenido" || sel === "subtitulo"}
+              <div class="partes" role="group" aria-label="Parte del contenido">
+                <button
+                  type="button"
+                  class="chip"
+                  aria-pressed={sel === "contenido"}
+                  onclick={() => (seleccionado = "contenido")}>Texto</button
+                >
+                <button
+                  type="button"
+                  class="chip"
+                  aria-pressed={sel === "subtitulo"}
+                  onclick={() => (seleccionado = "subtitulo")}
+                  >Subtítulos</button
+                >
+              </div>
+            {/if}
+            <span class="acciones">
+              {#if sel !== "subtitulo"}
+                <button type="button" class="mini" onclick={() => centrar(sel)}
+                  >Centrar</button
+                >
+              {/if}
+              <button
+                type="button"
+                class="mini"
+                onclick={() => restablecer(sel)}>Restablecer</button
+              >
+              <button
+                type="button"
+                class="mini cerrar"
+                aria-label="Dejar de editar este texto"
+                onclick={() => (seleccionado = null)}>✕</button
+              >
+            </span>
+          </div>
+
+          <ControlesTipografia
+            tipografia={tipografiaDe(sel)}
+            de={DE[sel]}
+            onchange={(cambios) => cambiarTipografia(sel, cambios)}
+          />
+
+          <div class="fila">
+            {#if sel === "subtitulo"}
+              {@const sub = estilos.contenido.subtitulo}
+              <label class="tamano">
+                Tamaño
+                <input
+                  type="range"
+                  min={ESCALA_SUBTITULO.min}
+                  max={ESCALA_SUBTITULO.max}
+                  step="0.05"
+                  bind:value={sub.escala}
+                />
+                <span class="valor"
+                  >{Math.round(sub.escala * 100)} % del contenido{dibujado
+                    ? ` (${dibujado} px)`
+                    : ""}</span
+                >
+              </label>
+              <label class="color">
+                Color
+                <input type="color" bind:value={sub.color} />
+              </label>
+            {:else}
+              {@const def = COMPONENTE[sel]}
+              {@const elegido = estilos[sel].size}
+              <label class="tamano">
+                Tamaño
+                <input
+                  type="range"
+                  min={def.minSize}
+                  max={def.maxSize}
+                  step="1"
+                  value={elegido ?? dibujado ?? def.minSize}
+                  oninput={(e) => cambiarTamano(sel, e.currentTarget.value)}
+                />
+                <span class="valor"
+                  >{elegido ?? dibujado ?? def.minSize} px</span
+                >
+              </label>
+              {#if sel === "contenido"}
+                <label class="checkbox">
+                  <input
+                    type="checkbox"
+                    checked={estilos.contenido.size === null}
+                    onchange={(e) => cambiarAutomatico(e.currentTarget.checked)}
+                  />
+                  Automático
+                </label>
+              {/if}
+              <label class="color">
+                Color
+                <input
+                  type="color"
+                  value={estilos[sel].color}
+                  oninput={(e) => cambiarColor(sel, e.currentTarget.value)}
+                />
+              </label>
+              {#if sel === "contenido"}
+                <div
+                  class="alineacion"
+                  role="group"
+                  aria-label="Alineación del contenido"
+                >
+                  {#each ALINEACIONES as a (a)}
+                    <button
+                      type="button"
+                      class="alternar"
+                      aria-label={ALINEACION[a].label}
+                      title={ALINEACION[a].label}
+                      aria-pressed={estilos.contenido.alineacion === a}
+                      onclick={() => (estilos.contenido.alineacion = a)}
+                    >
+                      <Icon icon={ALINEACION[a].icon} />
+                    </button>
+                  {/each}
+                </div>
+              {/if}
+            {/if}
+          </div>
+
+          {#if sel === "subtitulo" && !estrofas.some( (e) => e.encabezado?.trim() )}
+            <small class="nota"
+              >Ninguna estrofa tiene subtítulo: escribe uno encima de su texto
+              para verlo.</small
+            >
+          {:else if sel === "contenido" && estilos.contenido.size === null}
             <small class="nota"
               >Se ajusta solo a su caja: ahora {dibujado} px.</small
             >
-          {:else if dibujado !== undefined && elegido !== null && dibujado < elegido}
+          {:else if sel !== "subtitulo" && sel !== "contenido" && dibujado !== undefined && estilos[sel].size !== null && dibujado < estilos[sel].size!}
             <small class="nota"
               >Se ve a {dibujado} px para caber en una línea.</small
             >
           {/if}
         {:else}
-          <span class="ayuda">
-            Toca un texto de la carta para cambiar su tamaño y su color, y
-            arrástralo con
-            <Icon icon="bi:arrows-move" inline={true} /> para moverlo.
-          </span>
-          <button type="button" class="mini" onclick={restablecerTodo}
-            >Restablecer posiciones</button
-          >
+          <div class="fila">
+            <span class="ayuda">
+              Toca un texto de la carta para cambiar su fuente, su estilo, su
+              tamaño y su color, y arrástralo con
+              <Icon icon="bi:arrows-move" inline={true} /> para moverlo.
+            </span>
+            <button type="button" class="mini" onclick={restablecerTodo}
+              >Restablecer estilos</button
+            >
+          </div>
         {/if}
       </div>
 
@@ -684,17 +848,23 @@
             {#each CAPAS as id (id)}
               {@const marco = pagina.marcos[id]}
               {#if marco}
+                {@const elegido =
+                  seleccionado === id ||
+                  (id === "contenido" && seleccionado === "subtitulo")}
                 <div
                   class="marco"
-                  class:activo={seleccionado === id}
-                  class:bajo={bajoContraste.some(([b]) => b === id)}
+                  class:activo={elegido}
+                  class:bajo={bajoContraste.some(
+                    ([b]) =>
+                      b === id || (id === "contenido" && b === "subtitulo"),
+                  )}
                   style={posicion(marco)}
                 >
                   <button
                     type="button"
                     class="elegir"
                     aria-label={`Elegir ${nombre(id)}`}
-                    aria-pressed={seleccionado === id}
+                    aria-pressed={elegido}
                     onclick={() => (seleccionado = id)}
                   ></button>
                   <button
@@ -732,12 +902,17 @@
           {/each}
           {#each bajoContraste as [id, c] (id)}
             <small class="text-red-500"
-              >{COMPONENTE[id].label}: poco contraste con el fondo ({c.toFixed(
-                1,
-              )}:1, mínimo {CONTRASTE_MINIMO}:1). Cambia su color o pon un velo
-              en «Fondo».</small
+              >{ETIQUETA[id]}: poco contraste con el fondo ({c.toFixed(1)}:1,
+              mínimo {CONTRASTE_MINIMO}:1). Cambia su color o pon un velo en
+              «Fondo».</small
             >
           {/each}
+          {#if fuentesFallidas.length > 0}
+            <small class="text-red-500"
+              >No se pudo cargar {fuentesFallidas.join(", ")} de Google Fonts: se
+              ve con otra letra parecida. Revisa tu conexión.</small
+            >
+          {/if}
         </div>
       {/if}
     </section>
@@ -796,7 +971,7 @@
                 maxlength={LIMITES.encabezado}
                 placeholder="Subtítulo (opcional). Ej. Hasta el último minuto"
                 aria-label={`Subtítulo de la estrofa ${e + 1}`}
-                onfocus={() => (seleccionado = "contenido")}
+                onfocus={() => (seleccionado = "subtitulo")}
               />
               <textarea
                 bind:value={estrofa.texto}
@@ -1000,14 +1175,71 @@
   /* Barra de estilo del texto elegido */
   .barra {
     display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 8px 14px;
+    flex-direction: column;
+    gap: 10px;
     min-height: 44px;
     border: 1px solid #2f4858;
     border-radius: 12px;
-    padding: 6px 12px;
+    padding: 8px 12px;
     background: #fff;
+  }
+
+  .barra .cabecera,
+  .barra .fila {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 14px;
+  }
+
+  .barra .cabecera {
+    gap: 8px;
+  }
+
+  .barra .acciones {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-left: auto;
+  }
+
+  .partes,
+  .alineacion {
+    display: flex;
+    gap: 4px;
+  }
+
+  button.chip {
+    padding: 0.1rem 0.7rem;
+    font-size: 0.8rem;
+    font-weight: normal;
+  }
+
+  button.chip[aria-pressed="true"] {
+    background: #2f4858;
+    color: #fff;
+  }
+
+  button.alternar {
+    display: grid;
+    place-items: center;
+    width: 34px;
+    height: 32px;
+    padding: 0;
+    border-radius: 8px;
+    background: #fff;
+    color: #2f4858;
+    font-size: 16px;
+  }
+
+  button.alternar:hover {
+    background: #fff2fa;
+    color: #2f4858;
+  }
+
+  button.alternar[aria-pressed="true"] {
+    background: #2f4858;
+    color: #fff;
   }
 
   .barra label {
@@ -1033,10 +1265,6 @@
 
   .barra .nota {
     flex-basis: 100%;
-  }
-
-  button.cerrar {
-    margin-left: auto;
   }
 
   input[type="range"] {

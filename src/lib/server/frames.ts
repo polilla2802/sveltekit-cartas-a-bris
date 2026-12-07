@@ -180,8 +180,8 @@ const MAX_CONTENT_CHARS = 100_000;
 
 /**
  * Contenido de una carta hecha con «Escribir carta» (campo `content`, JSON con el formato estándar,
- * versión 2: autor, título, estrofas, fecha, tema y la posición, tamaño y color de cada texto; ver
- * src/lib/carta/formato.ts).
+ * versión 3: autor, título, estrofas, fecha, tema y la posición, tamaño, color, fuente y estilo de cada
+ * texto; ver src/lib/carta/formato.ts).
  * Devuelve `undefined` si no se envía, `Prisma.DbNull` si se envía vacío (borrar) y el JSON limpio si es válido.
  */
 export function parseCardContent(

@@ -54,15 +54,16 @@ PIXABAY_API_KEY=
 | `npm run token:dev -- tu@email.com`          | ID token de Firebase para usar la API desde Postman/curl                         |
 | `npm run token:dev -- --google tu@gmail.com` | Lo mismo para cuentas de Google (usa la cuenta de servicio)                      |
 | `npm run storage:clean:dev`                  | Lista las imágenes de Storage que ya no usa nadie (`-- --delete` para borrarlas) |
+| `npm run fonts:update`                       | Actualiza el catálogo de Google Fonts que ofrece «Escribir carta»                |
 | `npm run prisma:migrate:dev -- --name x`     | Crea y aplica una migración en dev                                               |
 | `npm run prisma:migrate:prod`                | Aplica las migraciones en producción                                             |
 | `npm run prisma:seed:dev`                    | Carga los datos de ejemplo                                                       |
 
 ## Crear cartas y diseños
 
-Todas las cartas y diseños nuevos siguen el **[formato estándar](docs/formato-cartas.md)**: 9:16 a 1080 × 1920, con los mismos márgenes y cuatro textos con su posición, tamaño y color por defecto: autor (Lora, en mayúsculas), título (Dancing Script), contenido manuscrito (Patrick Hand) que se ajusta solo, y fecha. El servidor convierte cualquier imagen subida a ese tamaño, recortando al centro.
+Todas las cartas y diseños nuevos siguen el **[formato estándar](docs/formato-cartas.md)**: 9:16 a 1080 × 1920, con los mismos márgenes y cuatro textos con su posición, tamaño, color y fuente por defecto: autor (Lora, en mayúsculas), título (Dancing Script), contenido manuscrito (Patrick Hand) que se ajusta solo, y fecha. Cada texto puede llevar cualquier fuente de Google Fonts y su propio estilo. El servidor convierte cualquier imagen subida a ese tamaño, recortando al centro.
 
-Con sesión iniciada: **Mis diseños → Nuevo diseño**, **Mis cartas → Escribir carta** (autor, título, contenido y fecha sobre un diseño: cada texto se puede cambiar de tamaño y de color y mover con su indicador; el contenido se ajusta a su caja y, si no cabe, sigue en otra página; borrador en el navegador, descarga en PNG y se puede volver a editar) o **Mis cartas → Subir carta**. La imagen puede ser un archivo, la URL de una imagen de otra web o, en los diseños, una imagen buscada en Pixabay (en los dos últimos casos el servidor guarda una copia). Desde la página de una carta se puede compartir (WhatsApp, Telegram, Facebook, X, enlace, QR), crear un enlace secreto para las privadas o compartirla con otros usuarios. El autor ve un botón **Editar** en la página de la carta o del diseño.
+Con sesión iniciada: **Mis diseños → Nuevo diseño**, **Mis cartas → Escribir carta** (autor, título, contenido y fecha sobre un diseño: cada texto puede llevar su fuente de Google Fonts, grosor, cursiva, mayúsculas, espaciado, interlineado, tamaño y color, y se mueve con su indicador; el contenido se ajusta a su caja y, si no cabe, sigue en otra página; borrador en el navegador, descarga en PNG y se puede volver a editar) o **Mis cartas → Subir carta**. La imagen puede ser un archivo, la URL de una imagen de otra web o, en los diseños, una imagen buscada en Pixabay (en los dos últimos casos el servidor guarda una copia). Desde la página de una carta se puede compartir (WhatsApp, Telegram, Facebook, X, enlace, QR), crear un enlace secreto para las privadas o compartirla con otros usuarios. El autor ve un botón **Editar** en la página de la carta o del diseño.
 
 También se pueden crear con la API, enviando el token de Firebase (con `-F "url=https://…"` en lugar de `file` para usar una imagen de otra web):
 

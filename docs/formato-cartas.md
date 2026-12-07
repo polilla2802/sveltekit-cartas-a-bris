@@ -2,7 +2,7 @@
 
 Especificación visual y de datos para todas las cartas de la app. Cualquier carta nueva debe cumplir este documento para que todas se vean uniformes en pantalla y al exportarse como imagen. «Escribir carta» lo aplica ([formato.ts](../src/lib/carta/formato.ts) y [render.ts](../src/lib/carta/render.ts)).
 
-> **Versión 2** (diciembre de 2026). La carta tiene cuatro componentes (autor, título, contenido y fecha), cada uno con una posición, un tamaño y un color por defecto que se pueden cambiar. El estilo sigue la carta de ejemplo: título caligráfico, autor en mayúsculas espaciadas, contenido manuscrito que llena el centro y texto gris oscuro sin velo. La versión 1 (DM Sans, texto blanco con sombra y overlay) ya no se usa para cartas nuevas.
+> **Versión 3** (diciembre de 2026). La carta tiene cuatro componentes (autor, título, contenido y fecha), cada uno con una posición, un tamaño y un color por defecto que se pueden cambiar. Cada texto (también los subtítulos de las estrofas) tiene además **su propia fuente de Google Fonts y su estilo**: grosor, cursiva, mayúsculas, espaciado e interlineado. Los valores por defecto siguen la carta de ejemplo: título caligráfico, autor en mayúsculas espaciadas, contenido manuscrito que llena el centro y texto gris oscuro sin velo. La versión 2 tenía esas mismas fuentes, pero fijas; la versión 1 (DM Sans, texto blanco con sombra y overlay) ya no se usa para cartas nuevas.
 
 ---
 
@@ -62,22 +62,37 @@ Las posiciones por defecto respetan estas zonas. Si la persona mueve un texto fu
 
 ## 3. Componentes y tipografía
 
-| Componente | Fuente             | Estilo                                            | Tamaño por defecto (rango) | Color     | Posición por defecto |
-| ---------- | ------------------ | ------------------------------------------------- | -------------------------- | --------- | -------------------- |
-| Autor      | Lora 500           | MAYÚSCULAS, espaciado 0,25 em, interlineado 1,4   | 30 px (20–60)              | `#6B6B6B` | x 540, y 215         |
-| Título     | Dancing Script 700 | Interlineado 1,25                                 | 112 px (56–150)            | `#1F1F1F` | x 540, y 290         |
-| Contenido  | Patrick Hand 400   | Interlineado 1,35; caja de 800 × 1160             | Automático (40–84 px)      | `#5F5F5F` | x 540, y 500         |
-| Fecha      | Lora 400           | `DD-MM-YYYY`, espaciado 0,04 em, interlineado 1,3 | 44 px (28–64)              | `#5F5F5F` | x 540, y 1715        |
+Valores por defecto de cada texto (los de la carta de ejemplo):
 
-- `x` es el centro horizontal del texto e `y` su borde superior. Todo va centrado.
-- De cada componente se puede cambiar **solo el tamaño, el color y la posición**; la fuente es fija. Se mueve arrastrando su indicador (o con las flechas, 4 px; con Mayúsculas, 40 px) y se pega al centro de la carta a menos de 12 px.
+| Texto      | Fuente             | Estilo                                            | Tamaño por defecto (rango)      | Color     | Posición por defecto |
+| ---------- | ------------------ | ------------------------------------------------- | ------------------------------- | --------- | -------------------- |
+| Autor      | Lora 500           | MAYÚSCULAS, espaciado 0,25 em, interlineado 1,4   | 30 px (20–60)                   | `#6B6B6B` | x 540, y 215         |
+| Título     | Dancing Script 700 | Interlineado 1,25                                 | 112 px (56–150)                 | `#1F1F1F` | x 540, y 290         |
+| Contenido  | Patrick Hand 400   | Centrado, interlineado 1,35; caja de 800 × 1160   | Automático (40–84 px)           | `#5F5F5F` | x 540, y 500         |
+| Subtítulos | Lora 500           | MAYÚSCULAS, espaciado 0,2 em, interlineado 1,5    | 50 % del contenido (mín. 18 px) | `#5F5F5F` | Encima de su estrofa |
+| Fecha      | Lora 400           | `DD-MM-YYYY`, espaciado 0,04 em, interlineado 1,3 | 44 px (28–64)                   | `#5F5F5F` | x 540, y 1715        |
+
+- `x` es el centro horizontal del texto e `y` su borde superior.
+- De cada texto se puede cambiar:
+  - la **fuente**: cualquiera del catálogo de Google Fonts (ver abajo);
+  - el **grosor** (los que tenga la fuente, de 100 a 900) y la **cursiva** (si la fuente la tiene);
+  - las **mayúsculas**, el **espaciado** entre letras (−0,1 a 1 em) y el **interlineado** (0,8 a 3);
+  - el **tamaño** (en su rango), el **color** y la **posición**. Se mueve arrastrando su indicador (o con las flechas, 4 px; con Mayúsculas, 40 px) y se pega al centro de la carta a menos de 12 px.
+- Las líneas del contenido se alinean a la **izquierda, al centro o a la derecha** de su caja.
+- **Subtítulos de estrofa** (opcionales, p. ej. "HASTA EL ÚLTIMO MINUTO"): tienen su propia fuente, estilo y color, y su tamaño es un porcentaje del contenido (30–120 %, mínimo 18 px). Los separa del texto 0,6 × el tamaño del contenido. Mientras tengan el mismo color que el contenido, cambian de color con él.
 - Autor, título y fecha van en una línea: si no caben en 920 px, se reducen hasta su mínimo y, si aun así no caben, pasan a varias líneas.
-- El autor es opcional y se escribe normal ("De tu novio José"): se muestra en mayúsculas.
-- **Subtítulo de estrofa** (opcional, p. ej. "HASTA EL ÚLTIMO MINUTO"): Lora 500, mayúsculas, espaciado 0,2 em e interlineado 1,5, a la mitad del tamaño del contenido (entre 22 y 40 px). Lo separa del texto 0,6 × el tamaño del contenido.
+- El autor es opcional y se escribe normal ("De tu novio José"): se muestra en mayúsculas porque su estilo por defecto las lleva.
 - Máximo **35 caracteres por línea** en el contenido.
 - Espacio entre estrofas: **0,8 × el tamaño del contenido**.
 
-Todas las fuentes tienen licencia OFL y se sirven desde `static/fonts/`.
+### Fuentes (Google Fonts)
+
+- El catálogo está en [fuentes-google.json](../src/lib/carta/fuentes-google.json): unas 1600 familias con alfabeto latino (sirven para escribir en español), con su categoría (manuscrita, serif, sans serif, decorativa o monoespaciada) y sus grosores con y sin cursiva, de la más popular a la menos. Se genera con `npm run fonts:update` a partir de la lista pública de fonts.google.com. Quedan fuera las Noto de otros alfabetos, las fuentes de color y las de símbolos.
+- El selector propone primero unas **recomendadas** para cartas, busca por nombre y filtra por categoría. Cada nombre se ve escrito en su fuente (de cada una se piden a Google solo esas letras).
+- Al elegir una fuente se carga su hoja de estilos de `fonts.googleapis.com` con la variante elegida (p. ej. `family=Great+Vibes:ital,wght@0,400`). Las variantes por defecto (Dancing Script 700, Patrick Hand 400 y Lora 400–700) se sirven desde `static/fonts/`.
+- Al cambiar de fuente, el grosor pasa al más cercano que tenga y la cursiva se quita si no la tiene (o se pone, si solo existe en cursiva).
+- El servidor solo acepta fuentes del catálogo, con un grosor y una cursiva que existan en ella.
+- Las fuentes de Google Fonts son de código abierto (OFL, Apache o UFL).
 
 ---
 
@@ -131,7 +146,7 @@ Cada carta se guarda como imagen (una por página) y con su contenido (columna `
 
 ```json
 {
-  "version": 2,
+  "version": 3,
   "autor": "De tu novio José",
   "titulo": "Para Bris",
   "estrofas": [
@@ -148,10 +163,65 @@ Cada carta se guarda como imagen (una por página) y con su contenido (columna `
     "fondoRelleno": "#f6f2f2"
   },
   "componentes": {
-    "autor": { "x": 540, "y": 215, "size": 30, "color": "#6b6b6b" },
-    "titulo": { "x": 540, "y": 290, "size": 112, "color": "#1f1f1f" },
-    "contenido": { "x": 540, "y": 500, "size": null, "color": "#5f5f5f" },
-    "fecha": { "x": 540, "y": 1715, "size": 44, "color": "#5f5f5f" }
+    "autor": {
+      "x": 540,
+      "y": 215,
+      "size": 30,
+      "color": "#6b6b6b",
+      "fuente": "Lora",
+      "peso": 500,
+      "cursiva": false,
+      "mayusculas": true,
+      "espaciado": 0.25,
+      "interlineado": 1.4
+    },
+    "titulo": {
+      "x": 540,
+      "y": 290,
+      "size": 112,
+      "color": "#1f1f1f",
+      "fuente": "Great Vibes",
+      "peso": 400,
+      "cursiva": false,
+      "mayusculas": false,
+      "espaciado": 0,
+      "interlineado": 1.25
+    },
+    "contenido": {
+      "x": 540,
+      "y": 500,
+      "size": null,
+      "color": "#5f5f5f",
+      "fuente": "Patrick Hand",
+      "peso": 400,
+      "cursiva": false,
+      "mayusculas": false,
+      "espaciado": 0,
+      "interlineado": 1.35,
+      "alineacion": "center",
+      "subtitulo": {
+        "color": "#5f5f5f",
+        "escala": 0.5,
+        "fuente": "Lora",
+        "peso": 500,
+        "cursiva": false,
+        "mayusculas": true,
+        "espaciado": 0.2,
+        "interlineado": 1.5
+      }
+    },
+    "fecha": {
+      "x": 540,
+      "y": 1715,
+      "size": 44,
+      "color": "#5f5f5f",
+      "fuente": "Lora",
+      "peso": 400,
+      "cursiva": false,
+      "mayusculas": false,
+      "espaciado": 0.04,
+      "interlineado": 1.3
+    }
   }
 }
 ```
@@ -160,33 +230,63 @@ El `id` y el `fondo` no van en el contenido: son el id de la carta y la imagen d
 
 ### Campos
 
-| Campo                   | Tipo                          | Requerido | Descripción                                                                         |
-| ----------------------- | ----------------------------- | --------- | ----------------------------------------------------------------------------------- |
-| `version`               | `2`                           | Sí        | Versión del formato                                                                 |
-| `autor`                 | string \| null                | No        | Una línea, máx. 80 caracteres                                                       |
-| `titulo`                | string                        | Sí        | Una línea, máx. 60 caracteres                                                       |
-| `estrofas`              | array                         | Sí        | De 1 a 20, al menos una con texto. Máx. 1500 caracteres por estrofa y 6000 en total |
-| `estrofas[].encabezado` | string \| null                | No        | Subtítulo de la estrofa, una línea, máx. 80 caracteres                              |
-| `estrofas[].texto`      | string                        | Sí        | Saltos de línea manuales con `\n` permitidos                                        |
-| `fecha`                 | string (`YYYY-MM-DD`) \| null | No        | Se muestra como `DD-MM-YYYY`                                                        |
-| `tema`                  | object                        | No        | Velo y ajuste del fondo; lo que falte toma el valor por defecto                     |
-| `componentes`           | object                        | No        | `autor`, `titulo`, `contenido` y `fecha`; lo que falte toma el valor por defecto    |
-| `componentes.*.x`, `.y` | number                        | Sí        | Centro horizontal (0–1080) y borde superior (0–1920)                                |
-| `componentes.*.size`    | number \| null                | Sí        | Dentro del rango del componente; `null` (automático) solo en el contenido           |
-| `componentes.*.color`   | string `#RRGGBB`              | Sí        | Color del texto                                                                     |
+| Campo                              | Tipo                          | Requerido | Descripción                                                                                                          |
+| ---------------------------------- | ----------------------------- | --------- | -------------------------------------------------------------------------------------------------------------------- |
+| `version`                          | `3`                           | Sí        | Versión del formato                                                                                                  |
+| `autor`                            | string \| null                | No        | Una línea, máx. 80 caracteres                                                                                        |
+| `titulo`                           | string                        | Sí        | Una línea, máx. 60 caracteres                                                                                        |
+| `estrofas`                         | array                         | Sí        | De 1 a 20, al menos una con texto. Máx. 1500 caracteres por estrofa y 6000 en total                                  |
+| `estrofas[].encabezado`            | string \| null                | No        | Subtítulo de la estrofa, una línea, máx. 80 caracteres                                                               |
+| `estrofas[].texto`                 | string                        | Sí        | Saltos de línea manuales con `\n` permitidos                                                                         |
+| `fecha`                            | string (`YYYY-MM-DD`) \| null | No        | Se muestra como `DD-MM-YYYY`                                                                                         |
+| `tema`                             | object                        | No        | Velo y ajuste del fondo; lo que falte toma el valor por defecto                                                      |
+| `componentes`                      | object                        | No        | `autor`, `titulo`, `contenido` y `fecha`. Todo lo que falte (un componente o un campo) toma el valor por defecto     |
+| `componentes.*.x`, `.y`            | number                        | No        | Centro horizontal (0–1080) y borde superior (0–1920)                                                                 |
+| `componentes.*.size`               | number \| null                | No        | Dentro del rango del componente; `null` (automático) solo en el contenido                                            |
+| `componentes.*.color`              | string `#RRGGBB`              | No        | Color del texto                                                                                                      |
+| `componentes.*.fuente`             | string                        | No        | Familia del catálogo de Google Fonts (`"Great Vibes"`)                                                               |
+| `componentes.*.peso`               | number                        | No        | Grosor (100–900) que tenga la fuente, con o sin cursiva. Si no se envía, el más cercano al de por defecto            |
+| `componentes.*.cursiva`            | boolean                       | No        | Solo si la fuente tiene cursiva                                                                                      |
+| `componentes.*.mayusculas`         | boolean                       | No        | Escribir en mayúsculas                                                                                               |
+| `componentes.*.espaciado`          | number                        | No        | Espacio entre letras, en em (−0,1 a 1)                                                                               |
+| `componentes.*.interlineado`       | number                        | No        | Alto de línea respecto al tamaño (0,8 a 3)                                                                           |
+| `componentes.contenido.alineacion` | `left` \| `center` \| `right` | No        | Alineación de las líneas en su caja                                                                                  |
+| `componentes.contenido.subtitulo`  | object                        | No        | Subtítulos: los campos de tipografía (`fuente`, `peso`…), `color` y `escala` (tamaño respecto al contenido, 0,3–1,2) |
 
-Las cartas guardadas con la versión 1 (`paginas`, `firma` y otro `tema`) se pueden volver a abrir: la firma pasa a ser el autor, las páginas se juntan y los textos toman los estilos por defecto. La API solo acepta la versión 2.
+El servidor devuelve y guarda los estilos completos (con los valores por defecto donde faltaban) y rechaza los campos que no existen.
+
+Las cartas guardadas con la versión 2 (fuentes fijas) se abren con sus posiciones, tamaños y colores y con las fuentes por defecto, que eran las de entonces; sus subtítulos toman el color del contenido. Las de la versión 1 (`paginas`, `firma` y otro `tema`) también: la firma pasa a ser el autor, las páginas se juntan y los textos toman los estilos por defecto. La API solo acepta la versión 3.
 
 ### Tipos (TypeScript)
 
 ```ts
 export type ComponenteId = "autor" | "titulo" | "contenido" | "fecha";
+export type Alineacion = "left" | "center" | "right";
 
-export interface EstiloComponente {
+export interface Tipografia {
+  fuente: string; // familia de Google Fonts
+  peso: number; // 100–900
+  cursiva: boolean;
+  mayusculas: boolean;
+  espaciado: number; // em
+  interlineado: number;
+}
+
+export interface EstiloTexto extends Tipografia {
   x: number; // centro horizontal
   y: number; // borde superior
   size: number | null; // null: automático (solo el contenido)
   color: string; // #RRGGBB
+}
+
+export interface EstiloSubtitulo extends Tipografia {
+  color: string;
+  escala: number; // tamaño respecto al contenido
+}
+
+export interface EstiloContenido extends EstiloTexto {
+  alineacion: Alineacion;
+  subtitulo: EstiloSubtitulo;
 }
 
 export interface Estrofa {
@@ -202,13 +302,18 @@ export interface TemaCarta {
 }
 
 export interface CartaContenido {
-  version: 2;
+  version: 3;
   autor?: string | null;
   titulo: string;
   estrofas: Estrofa[];
   fecha?: string | null; // YYYY-MM-DD
   tema?: TemaCarta;
-  componentes?: Partial<Record<ComponenteId, EstiloComponente>>;
+  componentes?: {
+    autor?: Partial<EstiloTexto>;
+    titulo?: Partial<EstiloTexto>;
+    contenido?: Partial<EstiloContenido>; // subtitulo también parcial
+    fecha?: Partial<EstiloTexto>;
+  };
 }
 ```
 
@@ -226,7 +331,7 @@ export interface CartaContenido {
   --zona-superior: 14.8cqw; /* 160 px */
   --zona-inferior: 18.5cqw; /* 200 px */
 
-  /* Tipografía */
+  /* Tipografía (valores por defecto: cada texto puede tener otra fuente) */
   --font-autor: "Lora", serif; /* 500, mayúsculas, letter-spacing 0.25em */
   --font-titulo: "Dancing Script", cursive; /* 700 */
   --font-cuerpo: "Patrick Hand", cursive;
@@ -249,7 +354,7 @@ export interface CartaContenido {
 
 ## 9. Exportación
 
-- La carta se dibuja en un `<canvas>` de **1080 × 1920** después de cargar las fuentes (`document.fonts.load`) y la imagen de fondo.
+- La carta se dibuja en un `<canvas>` de **1080 × 1920** después de cargar la imagen de fondo y las fuentes de los textos (`document.fonts.load`, con los caracteres del texto; las de Google Fonts, con su hoja de estilos). Si una fuente de Google Fonts no carga (sin conexión, por ejemplo), se avisa: se vería con la genérica de su categoría, y al guardar se pide confirmar.
 - Se guarda en JPEG al 90 %, una imagen por página. Si todas juntas pasan del límite de subida (4,5 MB), la calidad baja al 82 % o al 75 %. La descarga es en PNG.
 - Nombre del archivo: `carta-{id}-{fecha}.png` (ej. `carta-para-bris-2024-05-09.png`).
 - Cartas con varias páginas: una imagen por página con sufijo `-p1`, `-p2`, etc.

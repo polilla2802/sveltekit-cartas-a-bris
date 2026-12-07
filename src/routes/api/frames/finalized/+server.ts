@@ -18,7 +18,6 @@ import {
   assertUsableDesign,
   assertUserExists,
   getExtraPageFiles,
-  isSet,
   parseCardContent,
   parseEditorState,
   parseSpotifyTrackId,
@@ -47,8 +46,8 @@ export const GET: RequestHandler = async ({ locals }) => {
  * form-data: file* o url*, (url: imagen de otra web, que se copia a Storage, o de nuestro Storage),
  *            name*, designId*, createdForId*, isPublic*, trackId (id o enlace de Spotify),
  *            createdAt (ms), userId (solo admin, para crear a nombre de otro),
- *            editorState (JSON del editor, para poder volver a editarla; ver parseEditorState),
- *            content (JSON del formato estándar si se hizo con «Escribir carta»; ver parseCardContent),
+ *            content (JSON del formato estándar, para poder volver a editarla con «Escribir carta»;
+ *            ver parseCardContent),
  *            pages (archivos de las páginas 2, 3…; uno por campo, máx. 5)
  * Todas las imágenes se guardan en el formato estándar: 1080 × 1920, recortadas al centro.
  */
@@ -73,10 +72,9 @@ export const POST: RequestHandler = async ({ request, locals }) => {
   if (designId === undefined) throw error(400, "designId es obligatorio");
   if (createdFor === undefined) throw error(400, "createdForId es obligatorio");
   if (isPublic === undefined) throw error(400, "isPublic es obligatorio");
-  const editorState = parseEditorState(data.get("editorState"));
+  // editorState (editor libre, ya no existe): solo se admite vacío.
+  parseEditorState(data.get("editorState"));
   const content = parseCardContent(data.get("content"));
-  if (isSet(editorState) && isSet(content))
-    throw error(400, "Envía editorState o content, no los dos");
   const extraPageFiles = getExtraPageFiles(data);
 
   try {
@@ -104,7 +102,6 @@ export const POST: RequestHandler = async ({ request, locals }) => {
             createdFor,
             isPublic,
             createdAt: parseCreatedAt(data.get("createdAt")),
-            editorState,
             content,
             extraPageUrls,
           },

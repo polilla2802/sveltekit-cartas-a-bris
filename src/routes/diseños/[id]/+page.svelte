@@ -139,9 +139,6 @@
         <a href={`/mis-cartas/escribir?designId=${data.frameDesign.id}`}
           >Escribir carta</a
         >
-        <a href={`/mis-cartas/editor?designId=${data.frameDesign.id}`}
-          >Crear carta en el editor</a
-        >
         <a href={`/mis-cartas/nueva?designId=${data.frameDesign.id}`}
           >Subir carta con este diseño</a
         >

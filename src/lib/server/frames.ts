@@ -4,12 +4,8 @@ import prisma from "#lib/prisma.ts";
 import { canSeeDesign, type RegisteredUser } from "./permissions";
 import { getFile } from "./http";
 import {
-  CARTA_HEIGHT,
-  CARTA_WIDTH,
   ContenidoInvalido,
   LIMITES,
-  OVERLAY_MAX,
-  OVERLAY_MIN,
   validarContenido,
 } from "#lib/carta/formato.ts";
 import {
@@ -163,119 +159,20 @@ export function parseImageSource(
   return { sourceUrl: parsed.href, sourceCredit: sourceCredit || null };
 }
 
-/** Máximo del estado del editor: con las imágenes propias (data URL) puede pesar bastante. */
-const MAX_EDITOR_STATE_CHARS = 1_500_000;
-const EDITOR_OBJECT_TYPES = new Set([
-  "itext",
-  "i-text",
-  "text",
-  "textbox",
-  "image",
-]);
-const DATA_IMAGE_URL =
-  /^data:image\/(png|jpeg|webp|gif);base64,[A-Za-z0-9+/=]+$/;
-
 /**
- * Estado del editor de cartas (campo `editorState`, JSON) para poder volver a editar la carta:
- * `{ version: 1, width: 1080, height: 1920, fondo?, objects: [...] }` con los objetos de Fabric.js
- * (textos, pegatinas e imágenes propias) y el ajuste del fondo y el overlay (`fondo`).
- * El lienzo siempre es el del formato estándar (1080 × 1920). Solo se aceptan esos tipos, y las imágenes solo como data URL: al volver a
- * abrirlo, el navegador no pide nada a otras webs.
- *
- * Devuelve `undefined` si no se envía, `Prisma.DbNull` si se envía vacío (borrar) y el JSON si es válido.
+ * `editorState`: estado del editor libre de cartas, que ya no existe. Las cartas que se hicieron con él
+ * lo conservan, pero ya no se acepta uno nuevo: solo vacío, para borrarlo.
+ * Devuelve `undefined` si no se envía y `Prisma.DbNull` si se envía vacío.
  */
 export function parseEditorState(
   value: FormDataEntryValue | null,
-): Prisma.InputJsonValue | typeof Prisma.DbNull | undefined {
+): typeof Prisma.DbNull | undefined {
   if (value === null) return undefined;
-  const text = value.toString();
-  if (text.trim() === "") return Prisma.DbNull;
-  if (text.length > MAX_EDITOR_STATE_CHARS)
-    throw error(400, "El estado del editor es demasiado grande (máx. 1,5 MB)");
-
-  let state: unknown;
-  try {
-    state = JSON.parse(text);
-  } catch {
-    throw error(400, "editorState no es un JSON válido");
-  }
-  const invalid = (reason: string) =>
-    error(400, `editorState no es válido: ${reason}`);
-  if (typeof state !== "object" || state === null || Array.isArray(state))
-    throw invalid("debe ser un objeto");
-  const { version, width, height, objects, fondo } = state as Record<
-    string,
-    unknown
-  >;
-  if (version !== 1) throw invalid("version debe ser 1");
-  if (width !== CARTA_WIDTH || height !== CARTA_HEIGHT)
-    throw invalid(`el lienzo debe medir ${CARTA_WIDTH} × ${CARTA_HEIGHT}`);
-  const cleanFondo = parseEditorBackground(fondo, invalid);
-  if (!Array.isArray(objects) || objects.length > 300)
-    throw invalid("objects debe ser una lista de como mucho 300 objetos");
-  for (const object of objects) {
-    if (typeof object !== "object" || object === null || Array.isArray(object))
-      throw invalid("cada objeto debe ser un objeto");
-    const { type, src } = object as Record<string, unknown>;
-    if (
-      typeof type !== "string" ||
-      !EDITOR_OBJECT_TYPES.has(type.toLowerCase())
-    )
-      throw invalid(
-        `tipo de objeto no permitido (${String(type).slice(0, 30)})`,
-      );
-    if (
-      type.toLowerCase() === "image" &&
-      (typeof src !== "string" || !DATA_IMAGE_URL.test(src))
-    )
-      throw invalid(
-        "las imágenes deben ir como data URL (PNG, JPEG, WebP o GIF)",
-      );
-  }
-  return {
-    version,
-    width,
-    height,
-    ...(cleanFondo ? { fondo: cleanFondo } : {}),
-    objects,
-  } as Prisma.InputJsonValue;
-}
-
-/** `fondo` del estado del editor: ajuste de la imagen, color de relleno y overlay. */
-function parseEditorBackground(
-  value: unknown,
-  invalid: (reason: string) => Error,
-): Record<string, string | number> | undefined {
-  if (value === undefined || value === null) return undefined;
-  if (typeof value !== "object" || Array.isArray(value))
-    throw invalid("fondo debe ser un objeto");
-  const { ajuste, relleno, overlayColor, overlayOpacidad } = value as Record<
-    string,
-    unknown
-  >;
-  const hex = /^#[0-9a-f]{6}$/i;
-  if (ajuste !== "cover" && ajuste !== "contain")
-    throw invalid("fondo.ajuste debe ser cover o contain");
-  if (typeof relleno !== "string" || !hex.test(relleno))
-    throw invalid("fondo.relleno debe ser un color #RRGGBB");
-  if (typeof overlayColor !== "string" || !hex.test(overlayColor))
-    throw invalid("fondo.overlayColor debe ser un color #RRGGBB");
-  if (
-    typeof overlayOpacidad !== "number" ||
-    !(
-      overlayOpacidad === 0 ||
-      (overlayOpacidad >= OVERLAY_MIN && overlayOpacidad <= OVERLAY_MAX)
-    )
-  )
-    throw invalid(
-      `fondo.overlayOpacidad debe ser 0 o estar entre ${OVERLAY_MIN} y ${OVERLAY_MAX}`,
-    );
-  return { ajuste, relleno, overlayColor, overlayOpacidad };
-}
-
-/** true si se envió un valor (no vacío) para guardar. */
-export function isSet(value: unknown): boolean {
-  return value !== undefined && value !== Prisma.DbNull;
+  if (value.toString().trim() === "") return Prisma.DbNull;
+  throw error(
+    400,
+    "editorState ya no se admite (el editor libre se quitó): envía content",
+  );
 }
 
 /** El contenido es solo texto: 100 KB sobran. */

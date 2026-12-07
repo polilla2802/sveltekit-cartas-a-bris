@@ -23,7 +23,6 @@ import {
   assertUsableDesign,
   assertUserExists,
   getExtraPageFiles,
-  isSet,
   parseCardContent,
   parseEditorState,
   parseSpotifyTrackId,
@@ -39,7 +38,7 @@ import {
 /**
  * 200 si es pública, si trae el token del enlace secreto (`?k=`) o si el usuario es autor, destinatario
  * o alguien con quien se compartió; 403 si no; 404 si no existe.
- * `shareToken`, `hasEditorState` y `hasContent` solo se devuelven al autor (o a un admin).
+ * `shareToken` y `hasContent` solo se devuelven al autor (o a un admin).
  */
 export const GET: RequestHandler = async ({ params, locals, url }) => {
   const id = parseId(params.id, "Frame Finalized ID");
@@ -58,20 +57,14 @@ export const GET: RequestHandler = async ({ params, locals, url }) => {
     if (!isOwnerOrAdmin(locals.user, frame.createdBy))
       return ok({ frameFinalized });
 
-    // Al autor también se le dice si la carta se puede volver a abrir en el editor o en «Escribir carta».
-    const [withState, withContent] = await Promise.all([
-      prisma.frames_finalized.count({
-        where: { id, NOT: { editorState: { equals: Prisma.AnyNull } } },
-      }),
-      prisma.frames_finalized.count({
-        where: { id, NOT: { content: { equals: Prisma.AnyNull } } },
-      }),
-    ]);
+    // Al autor también se le dice si la carta se puede volver a abrir en «Escribir carta».
+    const withContent = await prisma.frames_finalized.count({
+      where: { id, NOT: { content: { equals: Prisma.AnyNull } } },
+    });
     return ok({
       frameFinalized: {
         ...frameFinalized,
         shareToken,
-        hasEditorState: withState > 0,
         hasContent: withContent > 0,
       },
     });
@@ -84,7 +77,8 @@ export const GET: RequestHandler = async ({ params, locals, url }) => {
  * Solo el autor (o admin). Todos los campos son opcionales; `userId` solo lo puede cambiar un admin.
  * La imagen se cambia subiendo `file` o indicando `url` (https; si es de otra web se guarda una copia), no las dos cosas.
  * Si cambia, la imagen anterior se borra de Storage cuando ya no la usa nadie.
- * `editorState` (estado del editor) y `content` (texto de «Escribir carta»): vacíos para borrarlos.
+ * `content` (texto de «Escribir carta»): vacío para borrarlo. `editorState` (del editor libre, que ya no
+ * existe): solo vacío, para borrarlo.
  * `pages`: nuevas páginas 2, 3… (sustituyen a las anteriores).
  * Si cambia la imagen y no se envía alguno de los tres, se borra: ya no corresponde a la imagen nueva.
  * Todas las imágenes se guardan en el formato estándar (1080 × 1920, recortadas al centro).
@@ -123,8 +117,6 @@ export const PUT: RequestHandler = async ({ params, request, locals }) => {
     // Se valida antes de importar la imagen, para no dejar archivos huérfanos si falla.
     const sentEditorState = parseEditorState(data.get("editorState"));
     const sentContent = parseCardContent(data.get("content"));
-    if (isSet(sentEditorState) && isSet(sentContent))
-      throw error(400, "Envía editorState o content, no los dos");
     const extraPageFiles = getExtraPageFiles(data);
     const image = await resolveImage(data, "frames_finalized");
     // Imagen nueva sin estado del editor o contenido: la carta ya no corresponde a lo guardado.

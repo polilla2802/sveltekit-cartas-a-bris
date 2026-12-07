@@ -14,8 +14,6 @@ export interface FrameFinalized {
   isPublic: boolean | null;
   /** Token del enlace secreto. Solo llega al autor (o a un admin) en GET /api/frames/finalized/:id. */
   shareToken?: string | null;
-  /** Solo para el autor: la carta se hizo con el editor y se puede volver a abrir en él. */
-  hasEditorState?: boolean;
   /** Solo para el autor: la carta se hizo con «Escribir carta» y se puede volver a editar ahí. */
   hasContent?: boolean;
   /** Imágenes de las páginas 2, 3… (la página 1 es `url`). Vacío si la carta tiene una sola página. */

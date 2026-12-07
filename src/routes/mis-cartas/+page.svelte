@@ -60,7 +60,6 @@
 {#if $authState.user}
   <div class="page-actions">
     <a href="/mis-cartas/escribir">Escribir carta</a>
-    <a href="/mis-cartas/editor">Crear en el editor</a>
     <a href="/mis-cartas/nueva">Subir carta</a>
   </div>
 {/if}

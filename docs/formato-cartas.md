@@ -39,10 +39,11 @@ En CSS el contenedor de la carta usa:
 │  ┌────────────────────────┐  │
 │80│    DE TU NOVIO JOSÉ    │80│  autor      y = 215
 │  │       Para Bris        │  │  título     y = 290
-│  │ ┌────────────────────┐ │  │
-│  │ │     contenido      │ │  │  caja de 800 × 1160, y = 500
-│  │ │  (se ajusta solo)  │ │  │
-│  │ └────────────────────┘ │  │
+│  ┌────────────────────────┐  │
+│  │       contenido        │  │  caja de 920 × 1220, y = 460
+│  │   (se ajusta solo; a   │  │  (el texto, a 48 px del borde)
+│  │   48 px de cada borde) │  │
+│  └────────────────────────┘  │
 │  │       09-05-2024       │  │  fecha      y = 1715
 │  └────────────────────────┘  │
 │   zona segura inferior 200   │
@@ -68,21 +69,22 @@ Valores por defecto de cada texto (los de la carta de ejemplo):
 | ---------- | ------------------ | ------------------------------------------------- | ------------------------------- | --------- | -------------------- |
 | Autor      | Lora 500           | MAYÚSCULAS, espaciado 0,25 em, interlineado 1,4   | 30 px (20–60)                   | `#6B6B6B` | x 540, y 215         |
 | Título     | Dancing Script 700 | Interlineado 1,25                                 | 112 px (56–150)                 | `#1F1F1F` | x 540, y 290         |
-| Contenido  | Patrick Hand 400   | Centrado, interlineado 1,35; caja de 800 × 1160   | Automático (40–84 px)           | `#5F5F5F` | x 540, y 500         |
+| Contenido  | Patrick Hand 400   | Centrado, interlineado 1,35; caja de 920 × 1220   | Automático (40–84 px)           | `#5F5F5F` | x 540, y 460         |
 | Subtítulos | Lora 500           | MAYÚSCULAS, espaciado 0,2 em, interlineado 1,5    | 50 % del contenido (mín. 18 px) | `#5F5F5F` | Encima de su estrofa |
 | Fecha      | Lora 400           | `DD-MM-YYYY`, espaciado 0,04 em, interlineado 1,3 | 44 px (28–64)                   | `#5F5F5F` | x 540, y 1715        |
 
-- `x` es el centro horizontal del texto e `y` su borde superior.
+- `x` es el centro horizontal del texto e `y` su borde superior. En el contenido son el centro y el borde superior de su **caja**.
 - De cada texto se puede cambiar:
   - la **fuente**: cualquiera del catálogo de Google Fonts (ver abajo);
   - el **grosor** (los que tenga la fuente, de 100 a 900) y la **cursiva** (si la fuente la tiene);
   - las **mayúsculas**, el **espaciado** entre letras (−0,1 a 1 em) y el **interlineado** (0,8 a 3);
   - el **tamaño** (en su rango), el **color** y la **posición**. Se mueve arrastrando su indicador (o con las flechas, 4 px; con Mayúsculas, 40 px) y se pega al centro de la carta a menos de 12 px.
+- **Caja del contenido**: por defecto ocupa casi toda la carta, de lado a lado con el margen lateral (80 px) y desde debajo del título hasta encima de la fecha (920 × 1220 en y 460). El texto va dentro, a **48 px** de cada borde (unos 4 mm en un móvil). Se puede cambiar su **ancho** (320–1080 px, crece hacia los dos lados) y su **alto** (320 px hasta el final de la carta) arrastrando el tirador de su esquina inferior derecha (o, con el tirador seleccionado, con las flechas: 8 px; con Mayúsculas, 40 px) o con los controles «Ancho» y «Alto» del contenido.
 - Las líneas del contenido se alinean a la **izquierda, al centro o a la derecha** de su caja.
 - **Subtítulos de estrofa** (opcionales, p. ej. "HASTA EL ÚLTIMO MINUTO"): tienen su propia fuente, estilo y color, y su tamaño es un porcentaje del contenido (30–120 %, mínimo 18 px). Los separa del texto 0,6 × el tamaño del contenido. Mientras tengan el mismo color que el contenido, cambian de color con él.
 - Autor, título y fecha van en una línea: si no caben en 920 px, se reducen hasta su mínimo y, si aun así no caben, pasan a varias líneas.
 - El autor es opcional y se escribe normal ("De tu novio José"): se muestra en mayúsculas porque su estilo por defecto las lleva.
-- Máximo **35 caracteres por línea** en el contenido.
+- Las líneas del contenido llenan el ancho de su caja (sin límite de caracteres): para líneas más cortas, se estrecha la caja.
 - Espacio entre estrofas: **0,8 × el tamaño del contenido**.
 
 ### Fuentes (Google Fonts)
@@ -134,9 +136,9 @@ El contenido se ajusta a su caja:
 2. Si no cabe ni con 40 px, **se reparte en páginas** (como mucho 6), con el tamaño más grande con el que cabe en el menor número de páginas posible.
 3. Con un tamaño elegido, se mantiene ese tamaño y lo que no cabe pasa a la página siguiente.
 
-- Las páginas siguientes no llevan autor ni título: su caja va desde la zona segura superior (160 px) hasta el final de la caja de la primera. La fecha va en la última página.
+- Las páginas siguientes no llevan autor ni título: su caja, con el mismo ancho, va desde la zona segura superior (160 px; o desde donde empiece la de la primera, si está más arriba) hasta el final de la caja de la primera. La fecha va en la última página.
 - Una estrofa pasa entera a la página siguiente si cabe en ella; si no, se parte por líneas, sin dejar un subtítulo solo al final de una página.
-- El texto va centrado en vertical en su caja.
+- El texto va centrado en vertical en su caja, a 48 px de sus bordes como mínimo.
 
 ---
 
@@ -189,7 +191,7 @@ Cada carta se guarda como imagen (una por página) y con su contenido (columna `
     },
     "contenido": {
       "x": 540,
-      "y": 500,
+      "y": 460,
       "size": null,
       "color": "#5f5f5f",
       "fuente": "Patrick Hand",
@@ -198,6 +200,8 @@ Cada carta se guarda como imagen (una por página) y con su contenido (columna `
       "mayusculas": false,
       "espaciado": 0,
       "interlineado": 1.35,
+      "ancho": 920,
+      "alto": 1220,
       "alineacion": "center",
       "subtitulo": {
         "color": "#5f5f5f",
@@ -250,12 +254,14 @@ El `id` y el `fondo` no van en el contenido: son el id de la carta y la imagen d
 | `componentes.*.mayusculas`         | boolean                       | No        | Escribir en mayúsculas                                                                                               |
 | `componentes.*.espaciado`          | number                        | No        | Espacio entre letras, en em (−0,1 a 1)                                                                               |
 | `componentes.*.interlineado`       | number                        | No        | Alto de línea respecto al tamaño (0,8 a 3)                                                                           |
+| `componentes.contenido.ancho`      | number                        | No        | Ancho de la caja del contenido (320–1080)                                                                            |
+| `componentes.contenido.alto`       | number                        | No        | Alto de la caja del contenido (320–1920)                                                                             |
 | `componentes.contenido.alineacion` | `left` \| `center` \| `right` | No        | Alineación de las líneas en su caja                                                                                  |
 | `componentes.contenido.subtitulo`  | object                        | No        | Subtítulos: los campos de tipografía (`fuente`, `peso`…), `color` y `escala` (tamaño respecto al contenido, 0,3–1,2) |
 
 El servidor devuelve y guarda los estilos completos (con los valores por defecto donde faltaban) y rechaza los campos que no existen.
 
-Las cartas guardadas con la versión 2 (fuentes fijas) se abren con sus posiciones, tamaños y colores y con las fuentes por defecto, que eran las de entonces; sus subtítulos toman el color del contenido. Las de la versión 1 (`paginas`, `firma` y otro `tema`) también: la firma pasa a ser el autor, las páginas se juntan y los textos toman los estilos por defecto. La API solo acepta la versión 3.
+Las cartas guardadas con la versión 2 (fuentes fijas) se abren con sus posiciones, tamaños y colores y con las fuentes por defecto, que eran las de entonces; su contenido conserva la caja de entonces (800 × 1160, ahora con el relleno de 48 px alrededor: 896 × 1256) y sus subtítulos toman el color del contenido. Las de la versión 1 (`paginas`, `firma` y otro `tema`) también: la firma pasa a ser el autor, las páginas se juntan y los textos toman los estilos por defecto. La API solo acepta la versión 3.
 
 ### Tipos (TypeScript)
 
@@ -285,6 +291,9 @@ export interface EstiloSubtitulo extends Tipografia {
 }
 
 export interface EstiloContenido extends EstiloTexto {
+  // x, y: centro y borde superior de la caja
+  ancho: number; // 320 – 1080
+  alto: number; // 320 – 1920
   alineacion: Alineacion;
   subtitulo: EstiloSubtitulo;
 }
@@ -365,7 +374,7 @@ export interface CartaContenido {
 
 - [ ] Fondo en 9:16, ≥ 1080 × 1920, ≤ 500 KB (el servidor lo convierte)
 - [ ] Título en una línea
-- [ ] Contenido ≥ 40 px y ≤ 35 caracteres por línea
+- [ ] Contenido ≥ 40 px, dentro de su caja
 - [ ] Ningún texto fuera de la carta ni encima de otro
 - [ ] Contraste ≥ 4.5:1 en cada texto (o un velo)
 - [ ] Fecha en formato `YYYY-MM-DD` en los datos

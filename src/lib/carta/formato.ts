@@ -91,7 +91,14 @@ export interface EstiloSubtitulo extends Tipografia {
   escala: number;
 }
 
+/**
+ * El contenido es una caja: `x` es su centro e `y` su borde superior. El texto va dentro, a
+ * RELLENO_CONTENIDO del borde, y el velo la cubre entera.
+ */
 export interface EstiloContenido extends EstiloTexto {
+  /** Ancho y alto de la caja (px). */
+  ancho: number;
+  alto: number;
   /** Alineación de las líneas en su caja. */
   alineacion: Alineacion;
   subtitulo: EstiloSubtitulo;
@@ -132,7 +139,8 @@ export const COMPONENTE: Record<ComponenteId, DefinicionComponente> = {
  * Estilo y posición por defecto de cada texto, como en la carta de ejemplo: autor arriba en mayúsculas
  * espaciadas (Lora), título caligráfico grande (Dancing Script), contenido manuscrito centrado que
  * llena su caja (Patrick Hand), subtítulos en mayúsculas espaciadas (Lora) y fecha abajo (Lora), todo
- * centrado y en tonos oscuros.
+ * centrado y en tonos oscuros. La caja del contenido ocupa casi toda la carta: de lado a lado con el
+ * margen lateral (80 px) y desde debajo del título hasta encima de la fecha.
  */
 const ESTILOS_POR_DEFECTO: Estilos = {
   autor: {
@@ -167,9 +175,11 @@ const ESTILOS_POR_DEFECTO: Estilos = {
     espaciado: 0,
     interlineado: 1.35,
     x: 540,
-    y: 500,
+    y: 460,
     size: null,
     color: "#5f5f5f",
+    ancho: CARTA_WIDTH - 2 * MARGEN_LATERAL,
+    alto: 1220,
     alineacion: "center",
     subtitulo: {
       fuente: "Lora",
@@ -205,10 +215,12 @@ export const SUBTITULO_MIN_SIZE = 18;
 /** Espacio entre un subtítulo y su texto, respecto al tamaño del contenido. */
 export const SEPARACION_SUBTITULO = 0.6;
 
-/** Caja del contenido: el texto se ajusta a ella (y lo que no cabe pasa a otra página). */
-export const CONTENIDO_CAJA = { width: 800, height: 1160 } as const;
-/** Máximo de caracteres por línea del contenido. */
-export const MAX_CARACTERES_LINEA = 35;
+/** Espacio entre el borde de la caja del contenido y su texto (px). */
+export const RELLENO_CONTENIDO = 48;
+/** Tamaño mínimo de la caja del contenido (px). */
+export const CONTENIDO_MIN = { ancho: 320, alto: 320 } as const;
+/** Caja del contenido en la versión 2 (sin relleno): 800 × 1160. */
+const CAJA_V2 = { width: 800, height: 1160 } as const;
 /** Espacio entre estrofas, respecto al tamaño del contenido. */
 export const ESPACIO_ESTROFAS = 0.8;
 
@@ -354,8 +366,9 @@ function aVersion2(value: unknown): ContenidoV2 {
 
 /**
  * Contenido guardado en cualquier versión → versión 3. La versión 2 tenía las fuentes y estilos que
- * ahora son los de por defecto: se conservan la posición, el tamaño y el color de cada texto, y los
- * subtítulos toman el color del contenido (como entonces).
+ * ahora son los de por defecto: se conservan la posición, el tamaño y el color de cada texto, la caja
+ * del contenido (800 × 1160, que ahora lleva el relleno alrededor) y los subtítulos toman el color del
+ * contenido (como entonces).
  */
 export function aVersion3(value: unknown): CartaContenido {
   const c = (value ?? {}) as { version?: unknown };
@@ -366,9 +379,15 @@ export function aVersion3(value: unknown): CartaContenido {
     const e = v2.componentes?.[id];
     if (e) componentes[id] = { x: e.x, y: e.y, size: e.size, color: e.color };
   }
-  const color = v2.componentes?.contenido?.color;
-  if (color)
-    componentes.contenido = { ...componentes.contenido, subtitulo: { color } };
+  const contenido = v2.componentes?.contenido;
+  if (contenido)
+    componentes.contenido = {
+      ...componentes.contenido,
+      y: Math.max(0, contenido.y - RELLENO_CONTENIDO),
+      ancho: CAJA_V2.width + 2 * RELLENO_CONTENIDO,
+      alto: CAJA_V2.height + 2 * RELLENO_CONTENIDO,
+      subtitulo: { color: contenido.color },
+    };
   return {
     version: 3,
     autor: v2.autor ?? null,
@@ -422,7 +441,13 @@ const CAMPOS_TIPOGRAFIA = [
   "interlineado",
 ];
 const CAMPOS_TEXTO = [...CAMPOS_TIPOGRAFIA, "x", "y", "size", "color"];
-const CAMPOS_CONTENIDO = [...CAMPOS_TEXTO, "alineacion", "subtitulo"];
+const CAMPOS_CONTENIDO = [
+  ...CAMPOS_TEXTO,
+  "ancho",
+  "alto",
+  "alineacion",
+  "subtitulo",
+];
 const CAMPOS_SUBTITULO = [...CAMPOS_TIPOGRAFIA, "color", "escala"];
 
 /** Error de validación del contenido: el servidor lo convierte en un 400. */
@@ -640,6 +665,14 @@ export function validarContenido(value: unknown): CartaContenido {
 
       if (id !== "contenido") continue;
       const contenido = componentes.contenido;
+      if (e.ancho !== undefined)
+        contenido.ancho = Math.round(
+          numero(e.ancho, `${label}.ancho`, CONTENIDO_MIN.ancho, CARTA_WIDTH),
+        );
+      if (e.alto !== undefined)
+        contenido.alto = Math.round(
+          numero(e.alto, `${label}.alto`, CONTENIDO_MIN.alto, CARTA_HEIGHT),
+        );
       if (e.alineacion !== undefined) {
         if (!ALINEACIONES.includes(e.alineacion as Alineacion))
           fail(`${label}.alineacion debe ser ${ALINEACIONES.join(", ")}`);

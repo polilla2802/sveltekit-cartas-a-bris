@@ -8,15 +8,15 @@ import {
   CARTA_WIDTH,
   COMPONENTE,
   COMPONENTES,
-  CONTENIDO_CAJA,
   ESPACIO_ESTROFAS,
   ETIQUETA,
   JPEG_QUALITY,
   LIMITES,
-  MAX_CARACTERES_LINEA,
+  RELLENO_CONTENIDO,
   SEPARACION_SUBTITULO,
   SUBTITULO_MIN_SIZE,
   TEXTOS,
+  ZONA_SUPERIOR,
   estilosCompletos,
   formatoFecha,
   temaCompleto,
@@ -240,12 +240,13 @@ interface PaginaContenido {
 const tamSubtitulo = (size: number, contenido: EstiloContenido) =>
   Math.max(SUBTITULO_MIN_SIZE, Math.round(size * contenido.subtitulo.escala));
 
-/** Las estrofas partidas en líneas con el tamaño `size`. */
+/** Las estrofas partidas en líneas de `ancho` px con el tamaño `size`. */
 function bloquesContenido(
   ctx: Medidor,
   estrofas: Estrofa[],
   size: number,
   contenido: EstiloContenido,
+  ancho: number,
 ): Item[][] {
   const sub = contenido.subtitulo;
   const subSize = tamSubtitulo(size, contenido);
@@ -258,7 +259,7 @@ function bloquesContenido(
       const lineas = envolver(
         ctx,
         escrito(encabezado, sub),
-        CONTENIDO_CAJA.width,
+        ancho,
         Infinity,
         espaciado,
       );
@@ -280,8 +281,8 @@ function bloquesContenido(
     for (const texto of envolver(
       ctx,
       escrito(estrofa.texto.trim(), contenido),
-      CONTENIDO_CAJA.width,
-      MAX_CARACTERES_LINEA,
+      ancho,
+      Infinity,
       espaciado,
     )) {
       const altoLinea = size * contenido.interlineado;
@@ -388,10 +389,11 @@ function unir(cajas: Caja[]): Caja | undefined {
  * Maqueta una carta:
  * - Autor y título en la primera página; la fecha (DD-MM-YYYY) en la última. Cada uno en su posición,
  *   con su fuente, su tamaño (reducido si no cabe en una línea) y su color.
- * - El contenido se ajusta a su caja de 800 × 1160 px: en automático, con la letra más grande con la
- *   que cabe (de 84 a 40 px); si no cabe ni con 40, se reparte en más páginas (hasta 6), que no llevan
- *   autor ni título y aprovechan desde arriba. Con un tamaño elegido, lo que no cabe pasa a otra página.
- *   El texto va centrado en vertical en su caja, y cada línea alineada como se eligió.
+ * - El contenido se ajusta a su caja (920 × 1220 px por defecto; el texto va a 48 px del borde): en
+ *   automático, con la letra más grande con la que cabe (de 84 a 40 px); si no cabe ni con 40, se
+ *   reparte en más páginas (hasta 6), que no llevan autor ni título y aprovechan desde arriba. Con un
+ *   tamaño elegido, lo que no cabe pasa a otra página. El texto va centrado en vertical en su caja, y
+ *   cada línea alineada como se eligió.
  */
 export function maquetar(
   ctx: Medidor,
@@ -415,16 +417,20 @@ export function maquetar(
     lineasDe.titulo = bloqueLinea(ctx, "titulo", estilos.titulo, titulo);
   if (fecha) lineasDe.fecha = bloqueLinea(ctx, "fecha", estilos.fecha, fecha);
 
-  // Contenido: la primera página usa la caja; las siguientes, desde arriba hasta el final de la caja.
+  // Contenido: la primera página usa la caja; las siguientes, desde arriba (la zona segura o la caja,
+  // si empieza más arriba) hasta el final de la caja. El texto va a RELLENO_CONTENIDO de sus bordes.
   const defContenido = COMPONENTE.contenido;
   const caja = estilos.contenido;
-  const fondoCaja = caja.y + CONTENIDO_CAJA.height;
-  const arribaSiguientes = Math.min(caja.y, AREA.y);
+  const fondoCaja = caja.y + caja.alto;
+  const arribaSiguientes = Math.min(caja.y, ZONA_SUPERIOR);
+  const altoCaja = (pagina: number) =>
+    pagina === 0 ? caja.alto : fondoCaja - arribaSiguientes;
+  const anchoTextos = Math.max(1, caja.ancho - 2 * RELLENO_CONTENIDO);
   const capacidad = (pagina: number) =>
-    pagina === 0 ? CONTENIDO_CAJA.height : fondoCaja - arribaSiguientes;
+    Math.max(1, altoCaja(pagina) - 2 * RELLENO_CONTENIDO);
   const paginarCon = (size: number) =>
     paginar(
-      bloquesContenido(ctx, estrofas, size, caja),
+      bloquesContenido(ctx, estrofas, size, caja, anchoTextos),
       size * ESPACIO_ESTROFAS,
       capacidad,
     );
@@ -463,20 +469,20 @@ export function maquetar(
     alinear === "center"
       ? caja.x
       : alinear === "left"
-        ? caja.x - CONTENIDO_CAJA.width / 2
-        : caja.x + CONTENIDO_CAJA.width / 2;
+        ? caja.x - anchoTextos / 2
+        : caja.x + anchoTextos / 2;
 
   const paginas: PaginaMaquetada[] = contenidoPaginas.map((pc, i) => {
     const pagina: PaginaMaquetada = { lineas: [], marcos: {}, textos: {} };
     const top = i === 0 ? caja.y : arribaSiguientes;
-    const alto = capacidad(i);
     pagina.marcos.contenido = {
-      x: caja.x - CONTENIDO_CAJA.width / 2,
+      x: caja.x - caja.ancho / 2,
       y: top,
-      width: CONTENIDO_CAJA.width,
-      height: alto,
+      width: caja.ancho,
+      height: altoCaja(i),
     };
-    let y = top + Math.max(0, (alto - pc.alto) / 2);
+    const alto = capacidad(i);
+    let y = top + RELLENO_CONTENIDO + Math.max(0, (alto - pc.alto) / 2);
     const lineas: Caja[] = [];
     const subtitulos: Caja[] = [];
     for (const item of pc.items) {

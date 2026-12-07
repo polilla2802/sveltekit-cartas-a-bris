@@ -10,6 +10,7 @@
     CARTA_HEIGHT,
     CARTA_WIDTH,
     COMPONENTE,
+    CONTENIDO_MIN,
     CONTRASTE_MINIMO,
     ESCALA_SUBTITULO,
     ETIQUETA,
@@ -124,6 +125,7 @@
   let estilos: Estilos = $state(estilosPorDefecto());
   let seleccionado: TextoId | null = $state(null);
   let arrastrando: ComponenteId | null = $state(null);
+  let redimensionando = $state(false);
   let guia = $state(false);
 
   let name = $state("");
@@ -156,6 +158,14 @@
     py: number;
     x: number;
     y: number;
+    escala: number;
+  } | null = null;
+  let redimension: {
+    pointerId: number;
+    px: number;
+    py: number;
+    ancho: number;
+    alto: number;
     escala: number;
   } | null = null;
 
@@ -361,7 +371,8 @@
   function programarContraste() {
     clearTimeout(contrasteTimer);
     contrasteTimer = setTimeout(() => {
-      if (maquetacion && !arrastre) bajoContraste = contrasteBajo(maquetacion);
+      if (maquetacion && !arrastre && !redimension)
+        bajoContraste = contrasteBajo(maquetacion);
     }, 250);
   }
 
@@ -476,6 +487,68 @@
     seleccionado = id;
     estilos[id].x = clamp(estilos[id].x + d[0], 0, CARTA_WIDTH);
     estilos[id].y = clamp(estilos[id].y + d[1], 0, CARTA_HEIGHT);
+  }
+
+  // --- Tamaño de la caja del contenido ---
+
+  /** Cambia el tamaño de la caja sin que pase del mínimo ni del borde de la carta. */
+  function ajustarCaja(ancho: number, alto: number) {
+    const caja = estilos.contenido;
+    caja.ancho = clamp(Math.round(ancho), CONTENIDO_MIN.ancho, CARTA_WIDTH);
+    caja.alto = clamp(
+      Math.round(alto),
+      CONTENIDO_MIN.alto,
+      Math.max(CONTENIDO_MIN.alto, CARTA_HEIGHT - caja.y),
+    );
+  }
+
+  function empezarRedimension(event: PointerEvent) {
+    if (event.button !== 0) return;
+    const tirador = event.currentTarget as HTMLElement;
+    const hoja = tirador.closest(".hoja")!.getBoundingClientRect();
+    seleccionado = "contenido";
+    redimensionando = true;
+    redimension = {
+      pointerId: event.pointerId,
+      px: event.clientX,
+      py: event.clientY,
+      ancho: estilos.contenido.ancho,
+      alto: estilos.contenido.alto,
+      escala: CARTA_WIDTH / hoja.width,
+    };
+    tirador.setPointerCapture(event.pointerId);
+    event.preventDefault();
+  }
+
+  /** La caja crece hacia los dos lados (su centro no se mueve) y hacia abajo. */
+  function moverRedimension(event: PointerEvent) {
+    if (!redimension || event.pointerId !== redimension.pointerId) return;
+    const dx = (event.clientX - redimension.px) * redimension.escala;
+    const dy = (event.clientY - redimension.py) * redimension.escala;
+    ajustarCaja(redimension.ancho + 2 * dx, redimension.alto + dy);
+  }
+
+  function terminarRedimension(event: PointerEvent) {
+    if (!redimension || event.pointerId !== redimension.pointerId) return;
+    redimension = null;
+    redimensionando = false;
+    programarContraste();
+  }
+
+  /** Flechas: 8 px; con Mayúsculas, 40 px. Izquierda y derecha cambian el ancho; arriba y abajo, el alto. */
+  function redimensionarConTeclado(event: KeyboardEvent) {
+    const paso = event.shiftKey ? 40 : 8;
+    const delta: Record<string, [number, number]> = {
+      ArrowLeft: [-paso, 0],
+      ArrowRight: [paso, 0],
+      ArrowUp: [0, -paso],
+      ArrowDown: [0, paso],
+    };
+    const d = delta[event.key];
+    if (!d) return;
+    event.preventDefault();
+    seleccionado = "contenido";
+    ajustarCaja(estilos.contenido.ancho + d[0], estilos.contenido.alto + d[1]);
   }
 
   // --- Fuente, tamaño, color y posición del texto elegido ---
@@ -781,6 +854,33 @@
                 />
               </label>
               {#if sel === "contenido"}
+                {@const caja = estilos.contenido}
+                <label class="tamano">
+                  Ancho
+                  <input
+                    type="range"
+                    min={CONTENIDO_MIN.ancho}
+                    max={CARTA_WIDTH}
+                    step="4"
+                    value={caja.ancho}
+                    oninput={(e) =>
+                      ajustarCaja(Number(e.currentTarget.value), caja.alto)}
+                  />
+                  <span class="valor">{caja.ancho} px</span>
+                </label>
+                <label class="tamano">
+                  Alto
+                  <input
+                    type="range"
+                    min={CONTENIDO_MIN.alto}
+                    max={Math.max(CONTENIDO_MIN.alto, CARTA_HEIGHT - caja.y)}
+                    step="4"
+                    value={caja.alto}
+                    oninput={(e) =>
+                      ajustarCaja(caja.ancho, Number(e.currentTarget.value))}
+                  />
+                  <span class="valor">{caja.alto} px</span>
+                </label>
                 <div
                   class="alineacion"
                   role="group"
@@ -822,7 +922,9 @@
             <span class="ayuda">
               Toca un texto de la carta para cambiar su fuente, su estilo, su
               tamaño y su color, y arrástralo con
-              <Icon icon="bi:arrows-move" inline={true} /> para moverlo.
+              <Icon icon="bi:arrows-move" inline={true} /> para moverlo. La caja del
+              contenido cambia de tamaño con
+              <Icon icon="bi:arrows-angle-expand" inline={true} />.
             </span>
             <button type="button" class="mini" onclick={restablecerTodo}
               >Restablecer estilos</button
@@ -837,7 +939,11 @@
         <p class="placeholder">Cargando diseño…</p>
       {/if}
 
-      <div class="hojas" class:arrastrando={arrastrando !== null}>
+      <div
+        class="hojas"
+        class:arrastrando={arrastrando !== null}
+        class:redimensionando
+      >
         {#each maquetacion?.paginas ?? [] as pagina, i (i)}
           <figure class="hoja">
             <canvas
@@ -880,6 +986,21 @@
                   >
                     <Icon icon="bi:arrows-move" />
                   </button>
+                  {#if id === "contenido"}
+                    <button
+                      type="button"
+                      class="tirador"
+                      aria-label="Cambiar el tamaño del contenido (arrastra o usa las flechas)"
+                      title="Cambiar el tamaño del contenido"
+                      onpointerdown={empezarRedimension}
+                      onpointermove={moverRedimension}
+                      onpointerup={terminarRedimension}
+                      onpointercancel={terminarRedimension}
+                      onkeydown={redimensionarConTeclado}
+                    >
+                      <Icon icon="bi:arrows-angle-expand" />
+                    </button>
+                  {/if}
                 </div>
               {/if}
             {/each}
@@ -997,8 +1118,9 @@
             disabled={estrofas.length >= LIMITES.estrofas}>+ Estrofa</button
           >
           <small
-            >El texto se ajusta solo a su caja. Si no cabe ni con la letra más
-            pequeña, sigue en otra página (hasta {LIMITES.paginas}).</small
+            >El texto se ajusta solo a su caja (puedes cambiar su tamaño en la
+            vista previa). Si no cabe ni con la letra más pequeña, sigue en otra
+            página (hasta {LIMITES.paginas}).</small
           >
         </div>
 
@@ -1292,7 +1414,8 @@
     display: flex;
     gap: 44px;
     overflow-x: auto;
-    padding: 8px 8px 8px 44px;
+    /* Sitio para el indicador (a la izquierda de cada marco) y el tirador del contenido (abajo a la derecha). */
+    padding: 8px 20px 20px 44px;
   }
 
   .hojas.arrastrando {
@@ -1390,8 +1513,41 @@
     cursor: grabbing;
   }
 
+  .marco .tirador {
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    transform: translate(50%, 50%);
+    display: grid;
+    place-items: center;
+    width: 26px;
+    height: 26px;
+    padding: 0;
+    border: 1px solid #2f4858;
+    border-radius: 50%;
+    background: #fff;
+    color: #2f4858;
+    font-size: 13px;
+    cursor: nwse-resize;
+    touch-action: none;
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25);
+  }
+
+  .marco.activo .tirador,
+  .marco .tirador:hover,
+  .marco .tirador:focus-visible {
+    background: #e04f5f;
+    border-color: #e04f5f;
+    color: #fff;
+  }
+
+  .hojas.redimensionando {
+    cursor: nwse-resize;
+  }
+
   @media (pointer: coarse) {
-    .marco .asa {
+    .marco .asa,
+    .marco .tirador {
       width: 34px;
       height: 34px;
       font-size: 18px;

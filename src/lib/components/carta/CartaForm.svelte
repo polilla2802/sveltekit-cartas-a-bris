@@ -1259,7 +1259,6 @@
   }
 
   .draft-banner button,
-  .actions button,
   button.mini {
     padding: 0.25rem 0.75rem;
     font-size: 0.85rem;
@@ -1651,10 +1650,23 @@
     font-size: 0.75rem;
   }
 
+  /* «Descargar PNG» y «Guardar carta»: dos columnas iguales, con el mismo alto. */
   .actions {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 12rem));
+    gap: 12px;
     justify-content: center;
+    margin-bottom: 20px;
+  }
+
+  .actions button,
+  .actions button:hover {
+    width: 100%;
+    min-height: 42px;
+    max-height: none;
+    margin: 0;
+    padding: 0.4rem 1rem;
+    font-size: 0.95rem;
+    line-height: 1.2;
   }
 </style>

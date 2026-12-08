@@ -17,6 +17,7 @@ import {
   SEPARACION_SUBTITULO,
   SUBTITULO_MIN_SIZE,
   TEXTOS,
+  VELO_CAJA,
   ZONA_SUPERIOR,
   estilosCompletos,
   formatoFecha,
@@ -599,7 +600,8 @@ export function maquetar(
 
 /**
  * Fondo de la carta: la imagen a sangre (`cover`, centrada) o entera (`contain`) sobre el color de
- * relleno. El velo no va aquí: solo cubre la caja del contenido (`pintarVelo`).
+ * relleno y, si se eligió, el velo (un rectángulo interno). Se pinta antes que los textos: todos van
+ * encima.
  */
 export function pintarFondo(
   ctx: CanvasRenderingContext2D,
@@ -626,18 +628,19 @@ export function pintarFondo(
     );
   }
   ctx.restore();
+  pintarVelo(ctx, tema);
 }
 
 /**
- * Velo detrás del contenido: un recuadro del color y la opacidad elegidos, con las esquinas
- * redondeadas, que cubre la caja del contenido para que su texto se lea sobre el fondo.
+ * Velo: un recuadro del color y la opacidad elegidos, con las esquinas redondeadas, siempre en el mismo
+ * sitio (VELO_CAJA: a 80 px de cada borde) y en todas las páginas.
  */
-export function pintarVelo(
+function pintarVelo(
   ctx: CanvasRenderingContext2D,
   tema: Required<TemaCarta>,
-  caja: Caja,
 ): void {
   if (tema.overlayOpacidad <= 0) return;
+  const caja = VELO_CAJA;
   ctx.save();
   ctx.globalAlpha = Math.min(1, tema.overlayOpacidad);
   ctx.fillStyle = tema.overlayColor;
@@ -650,19 +653,7 @@ export function pintarVelo(
   ctx.restore();
 }
 
-/** Fondo de una página con el velo sobre su caja del contenido. */
-function pintarBase(
-  ctx: CanvasRenderingContext2D,
-  fondo: Imagen | null,
-  maquetacion: Maquetacion,
-  pagina: PaginaMaquetada | undefined,
-): void {
-  pintarFondo(ctx, fondo, maquetacion.tema);
-  const caja = pagina?.marcos.contenido;
-  if (caja) pintarVelo(ctx, maquetacion.tema, caja);
-}
-
-/** Dibuja una página de la carta (fondo, velo detrás del contenido y textos) en un canvas de 1080 × 1920. */
+/** Dibuja una página de la carta (fondo con su velo y, encima, los textos) en un canvas de 1080 × 1920. */
 export function dibujarPagina(
   canvas: HTMLCanvasElement,
   fondo: Imagen | null,
@@ -672,8 +663,8 @@ export function dibujarPagina(
   canvas.width = CARTA_WIDTH;
   canvas.height = CARTA_HEIGHT;
   const ctx = canvas.getContext("2d")!;
+  pintarFondo(ctx, fondo, maquetacion.tema);
   const pagina = maquetacion.paginas[indice];
-  pintarBase(ctx, fondo, maquetacion, pagina);
   if (!pagina) return;
   ctx.save();
   ctx.textBaseline = "middle";
@@ -743,9 +734,8 @@ export function contraste(
 }
 
 /**
- * El peor contraste de cada texto con el fondo de la carta (`fondo`: la imagen del diseño) en todas las
- * páginas donde aparece. En cada página se pinta el fondo con su velo, que solo cubre la caja del
- * contenido: el autor, el título y la fecha se comparan con el fondo sin velo.
+ * El peor contraste de cada texto con el fondo de la carta (`fondo`: la imagen del diseño, que se pinta
+ * con el velo) en todas las páginas donde aparece.
  */
 export function contrastes(
   fondo: Imagen | null,
@@ -763,9 +753,8 @@ export function contrastes(
   const base = document.createElement("canvas");
   base.width = CARTA_WIDTH;
   base.height = CARTA_HEIGHT;
-  const ctx = base.getContext("2d")!;
+  pintarFondo(base.getContext("2d")!, fondo, maquetacion.tema);
   for (const pagina of maquetacion.paginas) {
-    pintarBase(ctx, fondo, maquetacion, pagina);
     for (const id of TEXTOS) {
       const caja = pagina.textos[id];
       if (!caja) continue;

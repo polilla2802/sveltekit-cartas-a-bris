@@ -93,7 +93,7 @@ export interface EstiloSubtitulo extends Tipografia {
 
 /**
  * El contenido es una caja: `x` es su centro e `y` su borde superior. El texto va dentro, a
- * RELLENO_CONTENIDO del borde, y el velo (si lo hay) la cubre entera.
+ * RELLENO_CONTENIDO del borde.
  */
 export interface EstiloContenido extends EstiloTexto {
   /** Ancho y alto de la caja (px). */
@@ -227,10 +227,20 @@ export const ESPACIO_ESTROFAS = 0.8;
 /** Contraste mínimo texto/fondo (WCAG AA). */
 export const CONTRASTE_MINIMO = 4.5;
 /**
- * Velo (overlay) detrás del contenido: un recuadro de color que cubre su caja (no toda la carta) para
- * que el texto se lea. Opacidad de 0 (sin velo) a 1 (opaco, como una hoja de papel).
+ * Velo (overlay): un recuadro de color dentro de la carta, siempre en el mismo sitio (a MARGEN_VELO de
+ * cada borde) y detrás de todos los textos, para que se lean sobre el fondo. Opacidad de 0 (sin velo)
+ * a 1 (opaco, como una hoja de papel).
  */
 export const VELO_MAX = 1;
+/** Distancia del velo a cada borde de la carta (px). */
+export const MARGEN_VELO = 80;
+/** Rectángulo del velo: 920 × 1760 a 80 px de cada borde. */
+export const VELO_CAJA = {
+  x: MARGEN_VELO,
+  y: MARGEN_VELO,
+  width: CARTA_WIDTH - 2 * MARGEN_VELO,
+  height: CARTA_HEIGHT - 2 * MARGEN_VELO,
+} as const;
 /** Radio de las esquinas del velo (px). */
 export const RADIO_VELO = 32;
 
@@ -259,7 +269,7 @@ export type AjusteFondo = "cover" | "contain";
 
 /** Ajustes del fondo. La fuente y el estilo de los textos van en `componentes`. */
 export interface TemaCarta {
-  /** Velo detrás del contenido (cubre su caja): color y opacidad (0 = sin velo, 1 = opaco). */
+  /** Velo (rectángulo interno detrás de todos los textos): color y opacidad (0 = sin velo, 1 = opaco). */
   overlayColor?: string;
   overlayOpacidad?: number;
   /** `contain` deja ver el fondo entero, con `fondoRelleno` alrededor. */

@@ -15,6 +15,7 @@
     ESCALA_SUBTITULO,
     ETIQUETA,
     LIMITES,
+    MARGEN_VELO,
     TEMA_POR_DEFECTO,
     VELO_MAX,
     aVersion3,
@@ -380,9 +381,6 @@
       ([, c]) => c < CONTRASTE_MINIMO,
     );
   }
-
-  /** El velo solo cubre la caja del contenido: solo ayuda al contenido y a sus subtítulos. */
-  const conVelo = (id: TextoId) => id === "contenido" || id === "subtitulo";
 
   $effect(() => {
     // Dependencias: los textos, sus estilos, el tema y el fondo.
@@ -957,6 +955,7 @@
                   (id === "contenido" && seleccionado === "subtitulo")}
                 <div
                   class="marco"
+                  class:caja={id === "contenido"}
                   class:activo={elegido}
                   class:bajo={bajoContraste.some(
                     ([b]) =>
@@ -1022,9 +1021,8 @@
           {#each bajoContraste as [id, c] (id)}
             <small class="text-red-500"
               >{ETIQUETA[id]}: poco contraste con el fondo ({c.toFixed(1)}:1,
-              mínimo {CONTRASTE_MINIMO}:1). {conVelo(id)
-                ? "Cambia su color o pon un velo detrás del contenido en «Fondo»."
-                : "Cambia su color."}</small
+              mínimo {CONTRASTE_MINIMO}:1). Cambia su color o pon un velo en
+              «Fondo».</small
             >
           {/each}
           {#if fuentesFallidas.length > 0}
@@ -1136,7 +1134,7 @@
       <details class="grupo">
         <summary>Fondo</summary>
         <label>
-          Velo detrás del contenido: {Math.round(tema.overlayOpacidad * 100)} %
+          Velo detrás de los textos: {Math.round(tema.overlayOpacidad * 100)} %
           <input
             type="range"
             min="0"
@@ -1145,10 +1143,10 @@
             bind:value={tema.overlayOpacidad}
           />
           <small
-            >Un recuadro de color que cubre la caja del contenido (no toda la
-            carta): claro detrás de un texto oscuro, u oscuro detrás de uno
-            claro, hace que se lea mejor. Al 100 % es opaco, como una hoja de
-            papel.</small
+            >Un recuadro de color dentro de la carta, a {MARGEN_VELO} px de cada borde
+            y detrás de todos los textos: claro detrás de un texto oscuro, u oscuro
+            detrás de uno claro, hace que se lean mejor. Al 100 % es opaco, como una
+            hoja de papel.</small
           >
         </label>
         {#if tema.overlayOpacidad > 0}
@@ -1458,6 +1456,12 @@
   .marco.activo {
     outline: 2px solid #e04f5f;
     z-index: 2;
+  }
+
+  /* La caja del contenido queda siempre detrás de los demás textos (aunque esté elegida), para que se
+     puedan elegir y mover los que caen dentro de ella. */
+  .marco.caja {
+    z-index: 0;
   }
 
   .marco.bajo {

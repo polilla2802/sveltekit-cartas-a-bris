@@ -56,6 +56,7 @@ En CSS el contenedor de la carta usa:
 | Zona segura superior | 160 px        | Sin texto (notch, barra de estado, UI)                  |
 | Zona segura inferior | 200 px        | Sin texto importante; la fecha puede bajar hasta 120 px |
 | Área útil de texto   | 920 × 1560 px | Todo el contenido vive aquí                             |
+| Velo                 | 920 × 1760 px | A 80 px de cada borde, detrás de todos los textos       |
 
 Las posiciones por defecto respetan estas zonas. Si la persona mueve un texto fuera de la carta o encima de otro, se le avisa (no impide guardar).
 
@@ -105,13 +106,13 @@ Valores por defecto de cada texto (los de la carta de ejemplo):
 | `--color-autor`                             | `#6B6B6B`                 | Autor                           |
 | `--color-titulo`                            | `#1F1F1F`                 | Título                          |
 | `--color-texto`                             | `#5F5F5F`                 | Contenido y fecha               |
-| `tema.overlayColor`, `tema.overlayOpacidad` | `#FFFFFF`, `0` (sin velo) | Velo detrás del contenido (0–1) |
+| `tema.overlayColor`, `tema.overlayOpacidad` | `#FFFFFF`, `0` (sin velo) | Velo detrás de los textos (0–1) |
 
 Reglas:
 
 - El texto no lleva sombra.
-- **Velo**: un recuadro de color con las esquinas redondeadas (radio de 32 px) que cubre **solo la caja del contenido**, en cada página; el resto del diseño se ve tal cual. Su opacidad va de 0 (sin velo) a 1 (opaco, como una hoja de papel). Las cartas guardadas antes con un velo lo muestran solo detrás del contenido al volver a editarlas (su imagen ya guardada no cambia).
-- Contraste mínimo texto/fondo: **4.5:1** (WCAG AA). Se comprueba en cada texto, en la zona que ocupa en cada página (con el velo, si cae dentro de la caja del contenido) y con el 10 % de puntos con peor contraste. Si no llega, se avisa: hay que cambiar el color del texto o, en el contenido y sus subtítulos, poner un velo (claro con texto oscuro, oscuro con texto claro). Se puede guardar igualmente tras confirmarlo.
+- **Velo**: un recuadro de color con las esquinas redondeadas (radio de 32 px), **siempre del mismo tamaño y en el mismo sitio**: a 80 px de cada borde de la carta (920 × 1760), en todas las páginas. No depende de la caja del contenido. Va **detrás de todos los textos** (autor, título, contenido, subtítulos y fecha), que se pintan siempre encima. Fuera de él, el diseño se ve tal cual. Su opacidad va de 0 (sin velo) a 1 (opaco, como una hoja de papel). Las cartas guardadas antes con un velo sobre toda la carta lo muestran así al volver a editarlas (su imagen ya guardada no cambia).
+- Contraste mínimo texto/fondo: **4.5:1** (WCAG AA). Se comprueba en cada texto, en la zona que ocupa en cada página (con el velo) y con el 10 % de puntos con peor contraste. Si no llega, se avisa: hay que cambiar el color del texto o poner un velo (claro con texto oscuro, oscuro con texto claro). Se puede guardar igualmente tras confirmarlo.
 
 ---
 
@@ -244,7 +245,7 @@ El `id` y el `fondo` no van en el contenido: son el id de la carta y la imagen d
 | `estrofas[].encabezado`            | string \| null                | No        | Subtítulo de la estrofa, una línea, máx. 80 caracteres                                                               |
 | `estrofas[].texto`                 | string                        | Sí        | Saltos de línea manuales con `\n` permitidos                                                                         |
 | `fecha`                            | string (`YYYY-MM-DD`) \| null | No        | Se muestra como `DD-MM-YYYY`                                                                                         |
-| `tema`                             | object                        | No        | Velo detrás del contenido y ajuste del fondo; lo que falte toma el valor por defecto                                 |
+| `tema`                             | object                        | No        | Velo y ajuste del fondo; lo que falte toma el valor por defecto                                                      |
 | `componentes`                      | object                        | No        | `autor`, `titulo`, `contenido` y `fecha`. Todo lo que falte (un componente o un campo) toma el valor por defecto     |
 | `componentes.*.x`, `.y`            | number                        | No        | Centro horizontal (0–1080) y borde superior (0–1920)                                                                 |
 | `componentes.*.size`               | number \| null                | No        | Dentro del rango del componente; `null` (automático) solo en el contenido                                            |
@@ -306,7 +307,7 @@ export interface Estrofa {
 
 export interface TemaCarta {
   overlayColor?: string;
-  overlayOpacidad?: number; // 0 – 1, velo sobre la caja del contenido
+  overlayOpacidad?: number; // 0 – 1; el velo es un rectángulo a 80 px de los bordes
   ajusteFondo?: "cover" | "contain";
   fondoRelleno?: string;
 }
@@ -377,7 +378,7 @@ export interface CartaContenido {
 - [ ] Título en una línea
 - [ ] Contenido ≥ 40 px, dentro de su caja
 - [ ] Ningún texto fuera de la carta ni encima de otro
-- [ ] Contraste ≥ 4.5:1 en cada texto (o un velo detrás del contenido)
+- [ ] Contraste ≥ 4.5:1 en cada texto (o un velo)
 - [ ] Fecha en formato `YYYY-MM-DD` en los datos
 - [ ] Como mucho 6 páginas
 - [ ] Exportación revisada a 1080 × 1920

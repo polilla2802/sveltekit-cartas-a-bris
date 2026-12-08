@@ -74,7 +74,10 @@ export interface Tipografia extends VarianteFuente {
 
 /** Autor, título o fecha. */
 export interface EstiloTexto extends Tipografia {
-  /** Centro horizontal (px). */
+  /**
+   * Posición horizontal (px): el borde izquierdo del texto (`alineacion` left), su centro (center) o su
+   * borde derecho (right). En el contenido, el centro de su caja.
+   */
   x: number;
   /** Borde superior (px). */
   y: number;
@@ -82,6 +85,14 @@ export interface EstiloTexto extends Tipografia {
   size: number | null;
   /** Color del texto (#RRGGBB). */
   color: string;
+  /** Alineación respecto a `x` (en el contenido, la de sus líneas dentro de la caja). */
+  alineacion: Alineacion;
+}
+
+/** El autor lleva delante un indicador (`-José`). */
+export interface EstiloAutor extends EstiloTexto {
+  /** Lo que va antes del nombre: "-" por defecto; "" sin nada. */
+  prefijo: string;
 }
 
 /** Subtítulos de las estrofas: van dentro del contenido, así que no tienen posición. */
@@ -99,13 +110,11 @@ export interface EstiloContenido extends EstiloTexto {
   /** Ancho y alto de la caja (px). */
   ancho: number;
   alto: number;
-  /** Alineación de las líneas en su caja. */
-  alineacion: Alineacion;
   subtitulo: EstiloSubtitulo;
 }
 
 export interface Estilos {
-  autor: EstiloTexto;
+  autor: EstiloAutor;
   titulo: EstiloTexto;
   contenido: EstiloContenido;
   fecha: EstiloTexto;
@@ -113,7 +122,7 @@ export interface Estilos {
 
 /** Estilos tal como se envían: lo que falte toma el valor por defecto. */
 export interface EstilosParciales {
-  autor?: Partial<EstiloTexto>;
+  autor?: Partial<EstiloAutor>;
   titulo?: Partial<EstiloTexto>;
   fecha?: Partial<EstiloTexto>;
   contenido?: Partial<Omit<EstiloContenido, "subtitulo">> & {
@@ -135,25 +144,43 @@ export const COMPONENTE: Record<ComponenteId, DefinicionComponente> = {
   fecha: { label: "Fecha", minSize: 28, maxSize: 64 },
 };
 
+/** Distancia de los textos alineados a un lado al borde de la carta: el velo (80) más su relleno (48). */
+const MARGEN_TEXTOS = 128;
+
 /**
- * Estilo y posición por defecto de cada texto, como en la carta de ejemplo: autor arriba en mayúsculas
- * espaciadas (Lora), título caligráfico grande (Dancing Script), contenido manuscrito centrado que
- * llena su caja (Patrick Hand), subtítulos en mayúsculas espaciadas (Lora) y fecha abajo (Lora), todo
- * centrado y en tonos oscuros. La caja del contenido ocupa casi toda la carta: de lado a lado con el
- * margen lateral (80 px) y desde debajo del título hasta encima de la fecha.
+ * Dónde se coloca `x` al alinear el autor, el título o la fecha: a la izquierda o a la derecha, a 128 px
+ * del borde (donde empieza el texto del contenido con su caja por defecto); al centro, en el centro.
+ */
+export const X_ALINEACION: Record<Alineacion, number> = {
+  left: MARGEN_TEXTOS,
+  center: CARTA_WIDTH / 2,
+  right: CARTA_WIDTH - MARGEN_TEXTOS,
+};
+
+/** La fila de abajo: autor a la izquierda y fecha a la derecha. */
+const FILA_INFERIOR = 1715;
+
+/**
+ * Estilo y posición por defecto de cada texto: título caligráfico grande arriba (Dancing Script),
+ * contenido manuscrito centrado que llena su caja (Patrick Hand), subtítulos en mayúsculas espaciadas
+ * (Lora) y, abajo, el autor a la izquierda («-José») y la fecha a la derecha (Lora), en tonos oscuros.
+ * La caja del contenido ocupa casi toda la carta: de lado a lado con el margen lateral (80 px) y desde
+ * debajo del título hasta encima del autor y la fecha.
  */
 const ESTILOS_POR_DEFECTO: Estilos = {
   autor: {
     fuente: "Lora",
     peso: 500,
     cursiva: false,
-    mayusculas: true,
-    espaciado: 0.25,
-    interlineado: 1.4,
-    x: 540,
-    y: 215,
-    size: 30,
+    mayusculas: false,
+    espaciado: 0.04,
+    interlineado: 1.3,
+    x: X_ALINEACION.left,
+    y: FILA_INFERIOR,
+    size: 44,
     color: "#6b6b6b",
+    alineacion: "left",
+    prefijo: "-",
   },
   titulo: {
     fuente: "Dancing Script",
@@ -162,10 +189,11 @@ const ESTILOS_POR_DEFECTO: Estilos = {
     mayusculas: false,
     espaciado: 0,
     interlineado: 1.25,
-    x: 540,
-    y: 290,
+    x: X_ALINEACION.center,
+    y: 180,
     size: 112,
     color: "#1f1f1f",
+    alineacion: "center",
   },
   contenido: {
     fuente: "Patrick Hand",
@@ -175,11 +203,11 @@ const ESTILOS_POR_DEFECTO: Estilos = {
     espaciado: 0,
     interlineado: 1.35,
     x: 540,
-    y: 460,
+    y: 350,
     size: null,
     color: "#5f5f5f",
     ancho: CARTA_WIDTH - 2 * MARGEN_LATERAL,
-    alto: 1220,
+    alto: 1330,
     alineacion: "center",
     subtitulo: {
       fuente: "Lora",
@@ -199,10 +227,11 @@ const ESTILOS_POR_DEFECTO: Estilos = {
     mayusculas: false,
     espaciado: 0.04,
     interlineado: 1.3,
-    x: 540,
-    y: 1715,
+    x: X_ALINEACION.right,
+    y: FILA_INFERIOR,
     size: 44,
     color: "#5f5f5f",
+    alineacion: "right",
   },
 };
 
@@ -251,6 +280,8 @@ export const FONDO_MAX_BYTES = 500 * 1024;
 
 export const LIMITES = {
   autor: 80,
+  /** Caracteres del indicador antes del autor. */
+  prefijo: 5,
   titulo: 60,
   paginas: 6,
   estrofas: 20,
@@ -322,6 +353,18 @@ function conVarianteDisponible<T extends Tipografia>(t: T, defecto: T): T {
   return { ...t, ...v };
 }
 
+/**
+ * Autor, título o fecha guardado antes de que tuvieran alineación (trae `x` pero no `alineacion`): su
+ * `x` es el centro del texto, y el autor no llevaba indicador delante.
+ */
+function deAntes(
+  p: Partial<EstiloAutor> | undefined,
+  autor = false,
+): Partial<EstiloAutor> | undefined {
+  if (p?.x === undefined || p.alineacion !== undefined) return p;
+  return { alineacion: "center", ...(autor ? { prefijo: "" } : {}), ...p };
+}
+
 /** Los estilos enviados completados con los de por defecto. */
 export function estilosCompletos(parciales?: EstilosParciales): Estilos {
   const defecto = estilosPorDefecto();
@@ -329,13 +372,13 @@ export function estilosCompletos(parciales?: EstilosParciales): Estilos {
     conVarianteDisponible({ ...d, ...(p ?? {}) }, d);
   const { subtitulo, ...contenido } = parciales?.contenido ?? {};
   return {
-    autor: unir(defecto.autor, parciales?.autor),
-    titulo: unir(defecto.titulo, parciales?.titulo),
+    autor: unir(defecto.autor, deAntes(parciales?.autor, true)),
+    titulo: unir(defecto.titulo, deAntes(parciales?.titulo)),
     contenido: {
       ...unir(defecto.contenido, contenido),
       subtitulo: unir(defecto.contenido.subtitulo, subtitulo),
     },
-    fecha: unir(defecto.fecha, parciales?.fecha),
+    fecha: unir(defecto.fecha, deAntes(parciales?.fecha)),
   };
 }
 
@@ -455,14 +498,16 @@ const CAMPOS_TIPOGRAFIA = [
   "espaciado",
   "interlineado",
 ];
-const CAMPOS_TEXTO = [...CAMPOS_TIPOGRAFIA, "x", "y", "size", "color"];
-const CAMPOS_CONTENIDO = [
-  ...CAMPOS_TEXTO,
-  "ancho",
-  "alto",
+const CAMPOS_TEXTO = [
+  ...CAMPOS_TIPOGRAFIA,
+  "x",
+  "y",
+  "size",
+  "color",
   "alineacion",
-  "subtitulo",
 ];
+const CAMPOS_AUTOR = [...CAMPOS_TEXTO, "prefijo"];
+const CAMPOS_CONTENIDO = [...CAMPOS_TEXTO, "ancho", "alto", "subtitulo"];
 const CAMPOS_SUBTITULO = [...CAMPOS_TIPOGRAFIA, "color", "escala"];
 
 /** Error de validación del contenido: el servidor lo convierte en un 400. */
@@ -653,7 +698,11 @@ export function validarContenido(value: unknown): CartaContenido {
       if (!isObject(e)) return fail(`${label} debe ser un objeto`);
       soloCampos(
         e,
-        id === "contenido" ? CAMPOS_CONTENIDO : CAMPOS_TEXTO,
+        id === "contenido"
+          ? CAMPOS_CONTENIDO
+          : id === "autor"
+            ? CAMPOS_AUTOR
+            : CAMPOS_TEXTO,
         label,
       );
       const destino = componentes[id];
@@ -677,6 +726,26 @@ export function validarContenido(value: unknown): CartaContenido {
       }
       if (e.color !== undefined)
         destino.color = color(e.color, `${label}.color`);
+      if (e.alineacion !== undefined) {
+        if (!ALINEACIONES.includes(e.alineacion as Alineacion))
+          fail(`${label}.alineacion debe ser ${ALINEACIONES.join(", ")}`);
+        destino.alineacion = e.alineacion as Alineacion;
+      } else if (id !== "contenido" && e.x !== undefined) {
+        // Guardado antes de que hubiera alineación: `x` es el centro (ver deAntes).
+        destino.alineacion = "center";
+        if (id === "autor" && e.prefijo === undefined)
+          componentes.autor.prefijo = "";
+      }
+      if (id === "autor" && e.prefijo !== undefined) {
+        const prefijo = e.prefijo;
+        if (typeof prefijo !== "string" || /\n/.test(prefijo))
+          fail(`${label}.prefijo debe ser texto de una línea`);
+        if ((prefijo as string).length > LIMITES.prefijo)
+          fail(
+            `${label}.prefijo no puede pasar de ${LIMITES.prefijo} caracteres`,
+          );
+        componentes.autor.prefijo = prefijo as string;
+      }
 
       if (id !== "contenido") continue;
       const contenido = componentes.contenido;
@@ -688,11 +757,6 @@ export function validarContenido(value: unknown): CartaContenido {
         contenido.alto = Math.round(
           numero(e.alto, `${label}.alto`, CONTENIDO_MIN.alto, CARTA_HEIGHT),
         );
-      if (e.alineacion !== undefined) {
-        if (!ALINEACIONES.includes(e.alineacion as Alineacion))
-          fail(`${label}.alineacion debe ser ${ALINEACIONES.join(", ")}`);
-        contenido.alineacion = e.alineacion as Alineacion;
-      }
       if (e.subtitulo !== undefined) {
         const s = e.subtitulo;
         const labelSub = `${label}.subtitulo`;

@@ -188,7 +188,20 @@ const escrito = (texto: string, t: Tipografia) =>
   t.mayusculas ? mayusculas(texto) : texto;
 
 /**
- * Autor, título o fecha: una línea del tamaño elegido. Si no cabe en el ancho del área útil, se reduce
+ * Ancho del que dispone un texto de una línea: el del área útil si va centrado; si va alineado a un
+ * lado, desde `x` hasta el otro borde del área (como mínimo, la mitad del área).
+ */
+function anchoDisponible(estilo: EstiloTexto): number {
+  if (estilo.alineacion === "center") return AREA.width;
+  const hasta =
+    estilo.alineacion === "left"
+      ? AREA.x + AREA.width - estilo.x
+      : estilo.x - AREA.x;
+  return Math.max(AREA.width / 2, hasta);
+}
+
+/**
+ * Autor, título o fecha: una línea del tamaño elegido. Si no cabe en su ancho disponible, se reduce
  * (hasta el mínimo del componente) y, si aun así no cabe, pasa a varias líneas.
  */
 function bloqueLinea(
@@ -208,11 +221,12 @@ function bloqueLinea(
     def.minSize,
     def.maxSize,
   );
-  while (size > def.minSize && medir(size) > AREA.width)
+  const disponible = anchoDisponible(estilo);
+  while (size > def.minSize && medir(size) > disponible)
     size = Math.max(def.minSize, size - 2);
   ctx.font = fuenteCss(estilo, size);
   const espaciado = estilo.espaciado * size;
-  const lineas = envolver(ctx, t, AREA.width, Infinity, espaciado);
+  const lineas = envolver(ctx, t, disponible, Infinity, espaciado);
   return {
     lineas,
     size,
@@ -389,9 +403,11 @@ function unir(cajas: Caja[]): Caja | undefined {
 
 /**
  * Maqueta una carta:
- * - Autor y título en la primera página; la fecha (DD-MM-YYYY) en la última. Cada uno en su posición,
- *   con su fuente, su tamaño (reducido si no cabe en una línea) y su color.
- * - El contenido se ajusta a su caja (920 × 1220 px por defecto; el texto va a 48 px del borde): en
+ * - El título en la primera página; la fecha (DD-MM-YYYY) en la última, y el autor («-José») en la
+ *   última si está en la mitad de abajo (por defecto, abajo a la izquierda) o en la primera si está
+ *   arriba. Cada uno en su posición y con su alineación, su fuente, su tamaño (reducido si no cabe en
+ *   una línea) y su color.
+ * - El contenido se ajusta a su caja (920 × 1330 px por defecto; el texto va a 48 px del borde): en
  *   automático, con la letra más grande con la que cabe (de 84 a 40 px); si no cabe ni con 40, se
  *   reparte en más páginas (hasta 6), que no llevan autor ni título y aprovechan desde arriba. Con un
  *   tamaño elegido, lo que no cabe pasa a otra página. El texto va centrado en vertical en su caja, y
@@ -414,7 +430,14 @@ export function maquetar(
   if (estrofas.length === 0) errores.push("Escribe el contenido de la carta");
 
   const lineasDe: Partial<Record<ComponenteId, BloqueLinea>> = {};
-  if (autor) lineasDe.autor = bloqueLinea(ctx, "autor", estilos.autor, autor);
+  // El autor lleva su indicador delante: «-José».
+  if (autor)
+    lineasDe.autor = bloqueLinea(
+      ctx,
+      "autor",
+      estilos.autor,
+      `${estilos.autor.prefijo}${autor}`,
+    );
   if (titulo)
     lineasDe.titulo = bloqueLinea(ctx, "titulo", estilos.titulo, titulo);
   if (fecha) lineasDe.fecha = bloqueLinea(ctx, "fecha", estilos.fecha, fecha);
@@ -533,12 +556,12 @@ export function maquetar(
         color: estilo.color,
         x: estilo.x,
         y: estilo.y + (k + 0.5) * altoLinea,
-        alinear: "center",
+        alinear: estilo.alineacion,
         espaciado: estilo.espaciado * bloque.size,
       }),
     );
     const marco = {
-      x: estilo.x - bloque.ancho / 2,
+      x: izquierda(estilo.x, bloque.ancho, estilo.alineacion),
       y: estilo.y,
       width: bloque.ancho,
       height: bloque.alto,
@@ -546,9 +569,12 @@ export function maquetar(
     pagina.marcos[id] = marco;
     pagina.textos[id] = marco;
   };
-  colocar(paginas[0], "autor");
+  // El título va en la primera página y la fecha en la última. El autor, como una firma, en la última si
+  // está en la mitad de abajo de la carta (por defecto) y en la primera si está arriba.
+  const ultima = paginas[paginas.length - 1];
+  colocar(estilos.autor.y > CARTA_HEIGHT / 2 ? ultima : paginas[0], "autor");
   colocar(paginas[0], "titulo");
-  colocar(paginas[paginas.length - 1], "fecha");
+  colocar(ultima, "fecha");
 
   if (paginas.length > 1) {
     avisos.push(

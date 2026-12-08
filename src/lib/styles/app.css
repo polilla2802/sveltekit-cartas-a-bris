@@ -173,11 +173,11 @@
   --zona-superior: 14.8cqw; /* 160 px */
   --zona-inferior: 18.5cqw; /* 200 px */
 
-  --font-autor: "Lora", serif; /* 500, mayúsculas, letter-spacing 0.25em */
+  --font-autor: "Lora", serif; /* 500, letter-spacing 0.04em, con «-» delante */
   --font-titulo: "Dancing Script", cursive; /* 700 */
   --font-cuerpo: "Patrick Hand", cursive;
   --font-fecha: "Lora", serif;
-  --size-autor: 2.78cqw; /* 30 px */
+  --size-autor: 4.07cqw; /* 44 px */
   --size-titulo: 10.37cqw; /* 112 px */
   --size-cuerpo-max: 7.78cqw; /* 84 px */
   --size-cuerpo-min: 3.7cqw; /* 40 px */

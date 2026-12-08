@@ -18,6 +18,7 @@
     MARGEN_VELO,
     TEMA_POR_DEFECTO,
     VELO_MAX,
+    X_ALINEACION,
     aVersion3,
     estilosCompletos,
     estilosPorDefecto,
@@ -126,7 +127,8 @@
   let seleccionado: TextoId | null = $state(null);
   let arrastrando: ComponenteId | null = $state(null);
   let redimensionando = $state(false);
-  let guia = $state(false);
+  /** Al arrastrar: la línea vertical (px de la carta) a la que se ha pegado el texto. */
+  let guia: number | null = $state(null);
 
   let name = $state("");
   let createdForId = $state("");
@@ -453,9 +455,10 @@
     if (!arrastre || event.pointerId !== arrastre.pointerId) return;
     let x = arrastre.x + (event.clientX - arrastre.px) * arrastre.escala;
     const y = arrastre.y + (event.clientY - arrastre.py) * arrastre.escala;
-    // Se pega al centro de la carta.
-    guia = Math.abs(x - CARTA_WIDTH / 2) <= IMAN;
-    if (guia) x = CARTA_WIDTH / 2;
+    // Se pega al centro de la carta o, si va alineado a un lado, a su margen (como el de por defecto).
+    const iman = anclaX(arrastre.id);
+    guia = Math.abs(x - iman) <= IMAN ? iman : null;
+    if (guia !== null) x = guia;
     estilos[arrastre.id].x = clamp(Math.round(x), 0, CARTA_WIDTH);
     estilos[arrastre.id].y = clamp(Math.round(y), 0, CARTA_HEIGHT);
   }
@@ -464,7 +467,7 @@
     if (!arrastre || event.pointerId !== arrastre.pointerId) return;
     arrastre = null;
     arrastrando = null;
-    guia = false;
+    guia = null;
     programarContraste();
   }
 
@@ -571,8 +574,23 @@
       : (maquetacion?.tamanos.contenido ?? COMPONENTE.contenido.minSize);
   }
 
+  /** Donde se pega un texto al arrastrarlo: el centro (o el margen de su lado, si va alineado a uno). */
+  const anclaX = (id: ComponenteId) =>
+    id === "contenido" ? CARTA_WIDTH / 2 : X_ALINEACION[estilos[id].alineacion];
+
+  /** Centra el texto (en el contenido, su caja) en la carta. */
   function centrar(id: ComponenteId) {
+    if (id !== "contenido") estilos[id].alineacion = "center";
     estilos[id].x = CARTA_WIDTH / 2;
+  }
+
+  /**
+   * En el contenido, alinea sus líneas dentro de la caja. En el autor, el título y la fecha, coloca el
+   * texto a la izquierda, al centro o a la derecha de la carta (a 128 px del borde).
+   */
+  function alinear(id: ComponenteId, a: Alineacion) {
+    estilos[id].alineacion = a;
+    if (id !== "contenido") estilos[id].x = X_ALINEACION[a];
   }
 
   function restablecer(id: TextoId) {
@@ -584,6 +602,7 @@
         ...defecto.contenido,
         subtitulo: $state.snapshot(estilos.contenido.subtitulo),
       };
+    else if (id === "autor") estilos.autor = defecto.autor;
     else estilos[id] = defecto[id];
   }
 
@@ -877,24 +896,35 @@
                   />
                   <span class="valor">{caja.alto} px</span>
                 </label>
-                <div
-                  class="alineacion"
-                  role="group"
-                  aria-label="Alineación del contenido"
-                >
-                  {#each ALINEACIONES as a (a)}
-                    <button
-                      type="button"
-                      class="alternar"
-                      aria-label={ALINEACION[a].label}
-                      title={ALINEACION[a].label}
-                      aria-pressed={estilos.contenido.alineacion === a}
-                      onclick={() => (estilos.contenido.alineacion = a)}
-                    >
-                      <Icon icon={ALINEACION[a].icon} />
-                    </button>
-                  {/each}
-                </div>
+              {/if}
+              <div
+                class="alineacion"
+                role="group"
+                aria-label={`Alineación ${DE[sel]}`}
+              >
+                {#each ALINEACIONES as a (a)}
+                  <button
+                    type="button"
+                    class="alternar"
+                    aria-label={ALINEACION[a].label}
+                    title={ALINEACION[a].label}
+                    aria-pressed={estilos[sel].alineacion === a}
+                    onclick={() => alinear(sel, a)}
+                  >
+                    <Icon icon={ALINEACION[a].icon} />
+                  </button>
+                {/each}
+              </div>
+              {#if sel === "autor"}
+                <label class="prefijo">
+                  Antes del nombre
+                  <input
+                    type="text"
+                    maxlength={LIMITES.prefijo}
+                    placeholder="Nada"
+                    bind:value={estilos.autor.prefijo}
+                  />
+                </label>
               {/if}
             {/if}
           </div>
@@ -1001,8 +1031,12 @@
                 </div>
               {/if}
             {/each}
-            {#if guia}
-              <div class="guia" aria-hidden="true"></div>
+            {#if guia !== null}
+              <div
+                class="guia"
+                aria-hidden="true"
+                style:left={`${(guia / CARTA_WIDTH) * 100}%`}
+              ></div>
             {/if}
             {#if maquetacion && maquetacion.paginas.length > 1}
               <figcaption>
@@ -1062,7 +1096,7 @@
             type="text"
             bind:value={autor}
             maxlength={LIMITES.autor}
-            placeholder="Ej. De tu novio José (opcional)"
+            placeholder="Ej. José (opcional)"
             onfocus={() => (seleccionado = "autor")}
           />
         </label>
@@ -1369,6 +1403,13 @@
     font-size: 0.9rem;
   }
 
+  .barra .prefijo input {
+    width: 4.5em;
+    height: 32px;
+    padding: 0 0.5rem;
+    text-align: center;
+  }
+
   .barra .tamano input {
     width: 120px;
   }
@@ -1562,7 +1603,6 @@
     position: absolute;
     top: 0;
     bottom: 0;
-    left: 50%;
     border-left: 1px dashed #e04f5f;
     pointer-events: none;
   }
